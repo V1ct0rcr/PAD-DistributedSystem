@@ -7,7 +7,7 @@ namespace IntegrationService.Controllers;
 
 [ApiController]
 [Route("api/v1/integration")]
-public sealed class IntegrationController(RabbitPublisher publisher,IHttpClientFactory clients,ILogger<IntegrationController> logger) : ControllerBase
+public sealed class IntegrationController(RabbitPublisher publisher,IHttpClientFactory clients,IntegrationService.Socket.ExternalSocketClient socketClient,ILogger<IntegrationController> logger) : ControllerBase
 {
     private string CorrelationId => Request.Headers["X-Correlation-Id"].First();
 
@@ -28,6 +28,31 @@ public sealed class IntegrationController(RabbitPublisher publisher,IHttpClientF
         await publisher.PublishAsync(msg,ct);
         logger.LogInformation("Published {MessageType} {MessageId} correlation {CorrelationId}",msg.MessageType,msg.MessageId,msg.CorrelationId);
         return Accepted(msg);
+    }
+
+    [HttpGet("socket-order/{orderId:int}")]
+    public async Task<IActionResult> SocketOrder(int orderId,CancellationToken ct)
+    {
+        try
+        {
+            var response=await socketClient.GetOrderStatusAsync(orderId,CorrelationId,ct);
+            return Ok(new
+            {
+                transport="tcp-socket",
+                orderId,
+                correlationId=CorrelationId,
+                response
+            });
+        }
+        catch(OperationCanceledException)
+        {
+            return StatusCode(504,new{error="TCP socket deadline exceeded",correlationId=CorrelationId});
+        }
+        catch(Exception ex)
+        {
+            logger.LogError(ex,"TCP socket call failed for correlation {CorrelationId}",CorrelationId);
+            return StatusCode(503,new{error="TCP socket service unavailable",correlationId=CorrelationId});
+        }
     }
 
     [HttpPost("remote-order")]
