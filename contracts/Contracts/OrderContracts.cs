@@ -1,14 +1,17 @@
+using System.Text.Json.Serialization;
+
 namespace Contracts;
 
 public sealed record OrderCreatedMessage(
-    string MessageId,
-    DateTimeOffset Timestamp,
-    string CorrelationId,
-    string SchemaVersion,
-    int OrderId,
-    string Product,
-    int Quantity,
-    int SequenceNumber);
+    [property: JsonPropertyName("messageId")] string MessageId,
+    [property: JsonPropertyName("correlationId")] string CorrelationId,
+    [property: JsonPropertyName("messageType")] string MessageType,
+    [property: JsonPropertyName("schemaVersion")] string SchemaVersion,
+    [property: JsonPropertyName("occurredAt")] DateTimeOffset OccurredAt,
+    [property: JsonPropertyName("orderId")] int OrderId,
+    [property: JsonPropertyName("product")] string Product,
+    [property: JsonPropertyName("quantity")] int Quantity,
+    [property: JsonPropertyName("sequenceNumber")] int SequenceNumber);
 
 public sealed record CreateOrderRequest(string Product, int Quantity);
 public sealed record UpdateOrderRequest(string Product, int Quantity);
