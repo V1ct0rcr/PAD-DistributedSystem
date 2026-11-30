@@ -258,3 +258,84 @@ Conține:
 - diagrame de secvență;
 - ADR-uri;
 - runbook pentru pornire, oprire și scenarii de eroare.
+
+## Contractul mesajului asincron
+
+Mesajul `OrderCreated` conține explicit câmpurile obligatorii:
+
+- `messageId`;
+- `correlationId`;
+- `messageType`;
+- `schemaVersion`;
+- `occurredAt` în UTC;
+- datele necesare procesării (`orderId`, `product`, `quantity`, `sequenceNumber`).
+
+Contractele sunt păstrate în `contracts/`, iar compatibilitatea de bază este verificată în `tests/contract/`.
+
+## Correlation ID și logs
+
+Orice solicitare HTTP care nu conține `X-Correlation-Id` primește unul la intrarea în serviciu. Același identificator este propagat prin Gateway, apelurile remote și mesajele RabbitMQ.
+
+Consumatorii scriu loguri structurate cu timestamp UTC, nivel, componentă, eveniment, correlation ID, message ID, rezultat, durată și eroare când este relevant.
+
+## Teste de integrare și failure
+
+Cu sistemul pornit:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\tests\integration\run.ps1
+powershell -ExecutionPolicy Bypass -File .\tests\failure\run.ps1
+```
+
+Testele de integrare verifică health/readiness, propagarea correlation ID și fluxul broker -> consumer -> bază de date -> API.
+
+Testele de failure verifică:
+- răspuns pierdut + retry idempotent;
+- backend indisponibil + fallback;
+- poison message + DLQ;
+- căderea consumerului după efectul local și înainte de ACK + deduplicare după redelivery.
+
+Workflow-ul `.github/workflows/system-tests.yml` permite rularea reproductibilă a acestor teste pe întregul stack.
+
+## Liveness și readiness
+
+`/health` verifică faptul că procesul rulează, fără operații costisitoare sau modificarea stării.
+
+`/ready` verifică dependențele relevante:
+- OrderService -> PostgreSQL;
+- IntegrationService -> RabbitMQ;
+- API Gateway -> cel puțin un backend OrderService disponibil.
+
+## Livrabile
+
+Repository-ul conține:
+- codul sursă în `src/`;
+- contractele în `contracts/`;
+- teste unitare, de contract, integrare și failure în `tests/`;
+- diagrame în `docs/diagrams/`;
+- ADR-uri LL1-LL4 în `docs/adr/`;
+- dovezi pentru scenariile de eșec în `docs/evidence/`;
+- runbook în `docs/runbook/`;
+- scripturi reproductibile în `scripts/`;
+- configurare Docker și CI.
+
+## Garanții și limite
+
+- Mesageria folosește livrare **at-least-once**; duplicatele sunt controlate prin deduplicare. Nu se afirmă exactly-once global.
+- Retry-urile sunt limitate. Proxy-ul folosește backoff și jitter, iar apelul remote LL2 păstrează aceeași `Idempotency-Key`.
+- Ordering-ul este declarat pentru configurația curentă cu un OrderConsumer și `prefetch=1`; nu este garantat global la scalare concurentă.
+- Cache-ul și client affinity sunt locale instanței Gateway, deci o implementare multi-Gateway ar necesita stocare distribuită.
+- Docker Compose asigură reproducibilitate locală, dar nu oferă toate proprietățile unui orchestrator de producție.
+
+## Versiuni de predare
+
+Convenția utilizată pentru versiunile evaluate este:
+
+```text
+lab1-v1.0
+lab2-v1.0
+lab3-v1.0
+lab4-v1.0
+```
+
+Tag-urile trebuie să rămână imuabile după evaluare.
