@@ -2,7 +2,7 @@
 ## Start
 1. Copy `.env.example` to `.env` and set local secrets.
 2. Run `./scripts/start.ps1`.
-3. Verify `http://localhost:6000/health`, `http://localhost:7000/health`, RabbitMQ UI on `http://localhost:15672`.
+3. Verify `http://localhost:8080/health`, `http://localhost:7000/health`, RabbitMQ UI on `http://localhost:15672`.
 
 ## LL1 incident
 Run `./scripts/failure-tests.ps1 -Scenario crash-window`, stop `order-consumer` during the 10-second window, then restart it. Expected: RabbitMQ redelivers, PostgreSQL deduplication prevents a second local effect, then the consumer ACKs.

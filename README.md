@@ -16,7 +16,7 @@ Copy-Item .env.example .env
 # Edit .env passwords
 docker compose up -d --build
 ```
-Endpoints: Proxy `http://localhost:6000`, IntegrationService `http://localhost:7000`, OrderService replicas `5001/5002`, RabbitMQ UI `15672`.
+Endpoints: Proxy `http://localhost:8080`, IntegrationService `http://localhost:7000`, OrderService replicas `5001/5002`, RabbitMQ UI `15672`.
 
 ## Demonstrations
 ```powershell

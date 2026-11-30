@@ -40,7 +40,10 @@ public sealed class OrdersProxyController(ResilientForwarder forwarder, ProxyCac
     {
         var clientId=Request.Headers["X-Client-Id"].FirstOrDefault() ?? "anonymous";
         using var reader=new StreamReader(Request.Body,Encoding.UTF8); var body=await reader.ReadToEndAsync(cancellationToken);
-        using var content=new StringContent(body,Encoding.UTF8,Request.ContentType ?? "application/json");
+        using var content = new StringContent(
+     body,
+     Encoding.UTF8,
+     "application/json");
         var headers=new Dictionary<string,string>();
         foreach(var name in new[]{"Idempotency-Key","X-Correlation-Id","X-Simulate-Lost-Response"})
             if(Request.Headers.TryGetValue(name,out var value)) headers[name]=value.ToString();
@@ -54,7 +57,7 @@ public sealed class OrdersProxyController(ResilientForwarder forwarder, ProxyCac
     {
         var clientId=Request.Headers["X-Client-Id"].FirstOrDefault() ?? "anonymous";
         using var reader=new StreamReader(Request.Body,Encoding.UTF8); var body=await reader.ReadToEndAsync(cancellationToken);
-        using var content=new StringContent(body,Encoding.UTF8,Request.ContentType ?? "application/json");
+        using var content = new StringContent(body, Encoding.UTF8, Request.ContentType ?? "application/json");
         var (resp,backend)=await forwarder.SendAsync(HttpMethod.Put,$"api/v1/orders/{id}",content,Request.Headers["Accept"].FirstOrDefault(),clientId,affinity,cancellationToken);
         var result=await resp.Content.ReadAsStringAsync(cancellationToken); cache.Clear(); Response.Headers["X-Served-By"]=backend;
         return new ContentResult{StatusCode=(int)resp.StatusCode,Content=result,ContentType=resp.Content.Headers.ContentType?.ToString() ?? "application/json"};

@@ -1,5 +1,5 @@
 $ErrorActionPreference='Stop'
-$base='http://localhost:6000'
+$base='http://localhost:8080'
 $integration='http://localhost:7000'
 $id=[guid]::NewGuid().ToString('N')
 Invoke-RestMethod -Method Post -Uri "$base/api/v1/orders" -Headers @{'Idempotency-Key'=$id;'X-Client-Id'='smoke'} -ContentType 'application/json' -Body '{"product":"Keyboard","quantity":2}' | Out-Host

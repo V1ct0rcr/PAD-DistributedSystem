@@ -1,3 +1,4 @@
+using Xunit;
 using ApiGateway.Services;
 namespace UnitTests;
 public sealed class ProxyTests

@@ -1,6 +1,6 @@
 param([ValidateSet('dlq','lost-response','backend-outage','crash-window')][string]$Scenario='lost-response')
 $integration='http://localhost:7000'
-$proxy='http://localhost:6000'
+$proxy='http://localhost:8080'
 switch($Scenario){
  'dlq' { Invoke-RestMethod -Method Post -Uri "$integration/api/v1/integration/publish" -ContentType 'application/json' -Body '{"orderId":9001,"product":"FAIL","quantity":1}' | Out-Host; Write-Host 'Inspect orders_dlq in RabbitMQ UI: http://localhost:15672' }
  'crash-window' { Invoke-RestMethod -Method Post -Uri "$integration/api/v1/integration/publish" -ContentType 'application/json' -Body '{"orderId":9002,"product":"CRASH","quantity":1}' | Out-Host; Write-Host 'Within 10 seconds run: docker compose stop order-consumer ; then docker compose start order-consumer. Redelivery is deduplicated.' }

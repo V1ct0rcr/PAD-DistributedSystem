@@ -1,3 +1,4 @@
+using Xunit;
 using System.Text.Json;
 using Contracts;
 namespace ContractTests;

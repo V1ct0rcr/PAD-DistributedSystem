@@ -19,7 +19,7 @@ public sealed class IntegrationController(RabbitPublisher publisher,IHttpClientF
     public async Task<IActionResult> RemoteOrder(RemoteOrderRequest request,CancellationToken ct)
     {
         var key=Guid.NewGuid().ToString("N"); var correlation=Guid.NewGuid().ToString("N");
-        var url=(Environment.GetEnvironmentVariable("ORDER_API_URL")??"http://localhost:6000").TrimEnd('/')+"/api/v1/orders";
+        var url=(Environment.GetEnvironmentVariable("ORDER_API_URL")??"http://localhost:8080").TrimEnd('/')+"/api/v1/orders";
         for(var attempt=1;attempt<=2;attempt++)
         {
             using var linked=CancellationTokenSource.CreateLinkedTokenSource(ct); linked.CancelAfter(TimeSpan.FromSeconds(1));
