@@ -3,4 +3,4 @@ $times=@(); 1..$Requests | ForEach-Object { $sw=[Diagnostics.Stopwatch]::StartNe
 $sorted=$times|Sort-Object
 function P([double]$q){$i=[math]::Ceiling($q*$sorted.Count)-1; [math]::Round($sorted[[math]::Max(0,$i)],2)}
 [pscustomobject]@{Count=$sorted.Count;p50_ms=(P .50);p95_ms=(P .95);p99_ms=(P .99)}|Format-Table
-Write-Host 'Proxy internal metrics:'; Invoke-RestMethod 'http://localhost:6000/proxy/metrics'|ConvertTo-Json
+Write-Host 'Proxy internal metrics:'; Invoke-RestMethod 'http://localhost:8080/proxy/metrics'|ConvertTo-Json

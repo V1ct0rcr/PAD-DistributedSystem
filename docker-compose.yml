@@ -67,6 +67,7 @@ services:
     ports: ["7000:8080"]
 
   order-consumer:
+      restart: on-failure
     build: { context: ., dockerfile: deployment/OrderConsumer.Dockerfile }
     environment:
       RABBITMQ_HOST: rabbitmq
@@ -76,6 +77,7 @@ services:
     depends_on: { rabbitmq: { condition: service_healthy }, postgres: { condition: service_healthy } }
 
   notification-consumer:
+       restart: on-failure
     build: { context: ., dockerfile: deployment/NotificationConsumer.Dockerfile }
     environment:
       RABBITMQ_HOST: rabbitmq
