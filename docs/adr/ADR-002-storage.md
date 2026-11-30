@@ -1,18 +1,24 @@
-# ADR-002: HTTP cu deadline și idempotency key
+# ADR-002: HTTP și TCP socket pentru comunicarea inter-servicii
 
 ## Context
-LL2 introduce apeluri sincrone între servicii. Dacă operația remote este executată, dar răspunsul se pierde, clientul nu știe dacă poate repeta în siguranță cererea.
+LL2 introduce comunicarea sincronă între servicii. Proiectul are atât apeluri HTTP cu contract versionat, cât și o demonstrație explicită de comunicare prin socket TCP. Pentru operațiile HTTP cu efect, un răspuns se poate pierde după ce operația remote a fost deja executată.
 
 ## Decizie
-IntegrationService apelează OrderService prin HTTP cu deadline explicit de 1 secundă și maximum 2 încercări. Pentru operațiile cu efect se folosește aceeași `Idempotency-Key` la retry. OrderService persistă rezultatul operației și cheia de idempotency în aceeași tranzacție PostgreSQL.
+Pentru fluxul principal folosim HTTP REST cu deadline explicit de 1 secundă și maximum 2 încercări. Retry-ul păstrează aceeași `Idempotency-Key` și același correlation ID.
+
+Separat, `IntegrationService` folosește explicit `TcpClient` pentru a comunica cu `ExternalSocketService`, care ascultă pe portul 9000 folosind `TcpListener`. Protocolul didactic este text, delimitat prin `|`, de exemplu:
+`ORDER_STATUS|42|<correlationId>`.
+
+Serverul răspunde:
+`ORDER_STATUS|42|ACCEPTED|<correlationId>`.
 
 ## Alternative
-- Fără retry: evită duplicatele, dar reduce disponibilitatea.
-- Retry cu o cheie nouă: respins, deoarece poate crea duplicate.
-- gRPC: valid, dar HTTP REST a fost ales pentru simplitatea contractelor și demonstrației.
+- Doar HTTP: suficient pentru integrarea aplicației, dar nu demonstrează explicit API-ul socket.
+- UDP: mai simplu ca overhead, dar nu oferă conexiune și livrare ordonată; TCP este mai potrivit pentru demonstrația request-response.
+- gRPC: valid pentru RPC, dar nu ar demonstra direct `TcpClient`/`TcpListener`.
 
 ## Consecințe
-Un răspuns pierdut poate fi recuperat prin retry fără repetarea necontrolată a efectului. Correlation ID-ul este păstrat între apeluri și loguri.
+Proiectul demonstrează două forme de comunicare sincronă: HTTP la nivel aplicație și socket TCP explicit. Socket-ul are timeout, correlation ID și tratare pentru indisponibilitatea serverului.
 
 ## Limită cunoscută
-Idempotency este implementată pentru operația de creare protejată de cheie; nu este o garanție universală pentru orice operație externă.
+Protocolul TCP este intenționat minimal și didactic. Nu implementează autentificare, criptare TLS, framing binar sau reconectare persistentă; pentru producție s-ar folosi un protocol bine definit și securizat.
