@@ -1,0 +1,30 @@
+name: create-lab-tags
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - '.github/workflows/create-lab-tags.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Create immutable lab tags
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for tag in lab1-v1.0 lab2-v1.0 lab3-v1.0 lab4-v1.0; do
+            if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+              echo "$tag already exists; leaving it unchanged."
+            else
+              git tag -a "$tag" "$GITHUB_SHA" -m "$tag - evaluated PAD increment"
+              git push origin "$tag"
+            fi
+          done
