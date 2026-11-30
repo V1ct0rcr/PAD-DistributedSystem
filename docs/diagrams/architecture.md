@@ -12,3 +12,14 @@ flowchart LR
   OC --> DB
   I --> P
 ```
+
+
+## Extensie LL2 - socket TCP
+
+~~~mermaid
+flowchart LR
+    Client --> IntegrationService
+    IntegrationService -- HTTP --> ApiGateway
+    IntegrationService -- TCP 9000 --> ExternalSocketService
+    IntegrationService --> RabbitMQ
+~~~
