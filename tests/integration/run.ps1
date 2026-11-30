@@ -19,6 +19,13 @@ $response=Invoke-WebRequest -UseBasicParsing -Uri "$proxy/api/v1/orders" -Header
 $returnedCorrelation=[string]($response.Headers['X-Correlation-Id'] | Select-Object -First 1)
 Assert-True ($returnedCorrelation -eq $correlation) 'Gateway must return the same correlation ID'
 
+Write-Host 'Integration test: explicit TCP socket client-server'
+$socketCorrelation=[guid]::NewGuid().ToString('N')
+$socketResult=Invoke-RestMethod -Uri "$integration/api/v1/integration/socket-order/42" -Headers @{'X-Correlation-Id'=$socketCorrelation}
+Assert-True ($socketResult.transport -eq 'tcp-socket') 'Socket endpoint must report TCP transport'
+Assert-True ($socketResult.correlationId -eq $socketCorrelation) 'Socket call must preserve correlation ID'
+Assert-True ($socketResult.response -eq "ORDER_STATUS|42|ACCEPTED|$socketCorrelation") 'Socket server must return the expected response'
+
 Write-Host 'Integration test: broker -> consumer -> database -> API'
 $orderId=9200 + (Get-Random -Minimum 1 -Maximum 500)
 $body=@{orderId=$orderId;product="Integration-$orderId";quantity=1;sequenceNumber=1} | ConvertTo-Json
