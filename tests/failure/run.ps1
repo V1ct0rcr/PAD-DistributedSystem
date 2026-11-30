@@ -25,6 +25,22 @@ finally{
     docker compose start order-service-1 | Out-Host
 }
 
+Write-Host 'Failure test: TCP socket service unavailable'
+docker compose stop external-socket-service | Out-Host
+try{
+    $failedAsExpected=$false
+    try{
+        Invoke-WebRequest -UseBasicParsing -Uri "$integration/api/v1/integration/socket-order/42" -Headers @{'X-Correlation-Id'=[guid]::NewGuid().ToString('N')} -ErrorAction Stop | Out-Null
+    }catch{
+        if($_.Exception.Response.StatusCode.value__ -eq 503){$failedAsExpected=$true}
+    }
+    Assert-True $failedAsExpected 'IntegrationService should return 503 when the TCP socket service is unavailable'
+}
+finally{
+    docker compose start external-socket-service | Out-Host
+    Start-Sleep -Seconds 2
+}
+
 Write-Host 'Failure test: poison message reaches DLQ'
 Invoke-RestMethod -Method Post -Uri "$integration/api/v1/integration/publish" -ContentType 'application/json' -Body '{"orderId":9001,"product":"FAIL","quantity":1}' | Out-Null
 Start-Sleep -Seconds 3
