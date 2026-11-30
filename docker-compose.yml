@@ -1,0 +1,87 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports: ["5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deployment/postgres/init.sql:/docker-entrypoint-initdb.d/001-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+    ports: ["5672:5672", "15672:15672"]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  order-service-1:
+    build: { context: ., dockerfile: deployment/OrderService.Dockerfile }
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      POSTGRES_CONNECTION: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+    depends_on: { postgres: { condition: service_healthy } }
+    ports: ["5001:8080"]
+    healthcheck: { test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health || exit 1"], interval: 10s, timeout: 3s, retries: 10 }
+
+  order-service-2:
+    build: { context: ., dockerfile: deployment/OrderService.Dockerfile }
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      POSTGRES_CONNECTION: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+    depends_on: { postgres: { condition: service_healthy } }
+    ports: ["5002:8080"]
+    healthcheck: { test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health || exit 1"], interval: 10s, timeout: 3s, retries: 10 }
+
+  api:
+    build: { context: ., dockerfile: deployment/ApiGateway.Dockerfile }
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      BACKENDS: http://order-service-1:8080,http://order-service-2:8080
+    depends_on:
+      order-service-1: { condition: service_healthy }
+      order-service-2: { condition: service_healthy }
+    ports: ["8080:8080"]
+
+  integration-service:
+    build: { context: ., dockerfile: deployment/IntegrationService.Dockerfile }
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      ORDER_API_URL: http://api:8080
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+    depends_on: { rabbitmq: { condition: service_healthy }, api: { condition: service_started } }
+    ports: ["7000:8080"]
+
+  order-consumer:
+    build: { context: ., dockerfile: deployment/OrderConsumer.Dockerfile }
+    environment:
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      POSTGRES_CONNECTION: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+    depends_on: { rabbitmq: { condition: service_healthy }, postgres: { condition: service_healthy } }
+
+  notification-consumer:
+    build: { context: ., dockerfile: deployment/NotificationConsumer.Dockerfile }
+    environment:
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      POSTGRES_CONNECTION: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+    depends_on: { rabbitmq: { condition: service_healthy }, postgres: { condition: service_healthy } }
+
+volumes: { pgdata: {} }

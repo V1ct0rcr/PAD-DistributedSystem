@@ -1,0 +1,2 @@
+using IntegrationService.Messaging;
+var builder=WebApplication.CreateBuilder(args); builder.Logging.ClearProviders(); builder.Logging.AddJsonConsole(); builder.Services.AddControllers(); builder.Services.AddSingleton<RabbitPublisher>(); builder.Services.AddHttpClient("orders"); builder.Services.AddHealthChecks(); var app=builder.Build(); app.MapControllers(); app.MapHealthChecks("/health"); app.MapHealthChecks("/ready"); app.Run();
