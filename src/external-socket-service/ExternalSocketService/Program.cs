@@ -23,11 +23,12 @@ static async Task HandleClientAsync(TcpClient client)
     try
     {
         using(client)
-        using var stream=client.GetStream();
-        using var reader=new StreamReader(stream);
-        using var writer=new StreamWriter(stream){AutoFlush=true};
+        {
+            using var stream=client.GetStream();
+            using var reader=new StreamReader(stream);
+            using var writer=new StreamWriter(stream){AutoFlush=true};
 
-        var request=await reader.ReadLineAsync();
+            var request=await reader.ReadLineAsync();
         if(string.IsNullOrWhiteSpace(request))
         {
             await writer.WriteLineAsync("ERROR|EMPTY_REQUEST");
@@ -52,8 +53,9 @@ static async Task HandleClientAsync(TcpClient client)
             return;
         }
 
-        await writer.WriteLineAsync("ERROR|UNKNOWN_COMMAND");
-        Log("socket_request","rejected",new{request});
+            await writer.WriteLineAsync("ERROR|UNKNOWN_COMMAND");
+            Log("socket_request","rejected",new{request});
+        }
     }
     catch(Exception ex)
     {
