@@ -16,7 +16,8 @@ foreach($uri in @("$proxy/health","$proxy/ready","$integration/health","$integra
 Write-Host 'Integration test: correlation ID propagation'
 $correlation=[guid]::NewGuid().ToString('N')
 $response=Invoke-WebRequest -UseBasicParsing -Uri "$proxy/api/v1/orders" -Headers @{'X-Correlation-Id'=$correlation;'X-Client-Id'='integration-test'}
-Assert-True ($response.Headers['X-Correlation-Id'] -eq $correlation) 'Gateway must return the same correlation ID'
+$returnedCorrelation=[string]($response.Headers['X-Correlation-Id'] | Select-Object -First 1)
+Assert-True ($returnedCorrelation -eq $correlation) 'Gateway must return the same correlation ID'
 
 Write-Host 'Integration test: broker -> consumer -> database -> API'
 $orderId=9200 + (Get-Random -Minimum 1 -Maximum 500)
