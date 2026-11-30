@@ -5,7 +5,7 @@ Acest proiect reprezintă un singur sistem distribuit dezvoltat incremental pe p
 ## Etapele proiectului
 
 - **LL1 - Comunicare și mesagerie:** Producer -> RabbitMQ -> doi consumatori; Message ID, timestamp, Correlation ID, versiunea schemei, ACK/NACK, retry limitat, deduplicare, ordering declarat, Dead Letter Queue, loguri corelate și scenariul în care consumatorul cade după efectul local, dar înainte de ACK.
-- **LL2 - Comunicare între servicii:** API HTTP versionat (`/api/v1`), contracte explicite, deadline/cancellation, idempotency key, retry și tratarea scenariului în care răspunsul se pierde după efectuarea operației.
+- **LL2 - Comunicare între servicii:** API HTTP versionat (`/api/v1`), contracte explicite, deadline/cancellation, idempotency key, retry, tratarea răspunsului pierdut și comunicare TCP socket explicită prin `TcpClient`/`TcpListener`.
 - **LL3 - Proxy și reziliență:** reverse proxy, cache cu TTL de 15 secunde și invalidare după operații de scriere, Round-Robin, client affinity, timeout, exponential backoff cu jitter, circuit breaker, fallback către alt backend, limitarea concurenței și măsurarea p50/p95/p99.
 - **LL4 - Livrare cloud-native:** Dockerfile-uri, Docker Compose, configurare prin variabile de mediu, secrets locale, CI, health/readiness checks, loguri structurate și scripturi pentru scenarii de eroare.
 
@@ -32,9 +32,10 @@ OrderService 1   OrderService 2
          PostgreSQL
 
 IntegrationService
-       |
-       v
-    RabbitMQ
+   |           |
+   | TCP:9000  v
+   v        RabbitMQ
+ExternalSocketService
      /    \
     v      v
 OrderConsumer   NotificationConsumer
@@ -64,6 +65,7 @@ docker compose up -d --build
 - API Gateway / Swagger: `http://localhost:8080`
 - Swagger UI: `http://localhost:8080/swagger`
 - IntegrationService: `http://localhost:7000`
+- External TCP Socket Service: `localhost:9000`
 - OrderService 1: `http://localhost:5001`
 - OrderService 2: `http://localhost:5002`
 - RabbitMQ Management UI: `http://localhost:15672`
@@ -339,3 +341,36 @@ lab4-v1.0
 ```
 
 Tag-urile trebuie să rămână imuabile după evaluare.
+
+
+## TCP Socket explicit
+
+Pentru demonstrarea comunicării prin socket, proiectul include un serviciu TCP separat:
+
+```text
+IntegrationService (TcpClient)
+        |
+        | TCP port 9000
+        v
+ExternalSocketService (TcpListener)
+```
+
+Endpoint de demonstrație:
+
+```text
+GET http://localhost:7000/api/v1/integration/socket-order/42
+```
+
+Protocolul text trimite:
+
+```text
+ORDER_STATUS|42|<correlationId>
+```
+
+și primește:
+
+```text
+ORDER_STATUS|42|ACCEPTED|<correlationId>
+```
+
+Apelul are deadline de 2 secunde. Dacă serviciul TCP este indisponibil, IntegrationService răspunde cu HTTP 503, iar readiness-ul IntegrationService devine unhealthy. Diagrama este în `docs/diagrams/socket-sequence.md`.
