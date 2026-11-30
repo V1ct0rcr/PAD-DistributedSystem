@@ -1,8 +1,55 @@
-using Xunit;
 using System.Text.Json;
 using Contracts;
+using Xunit;
+
 namespace ContractTests;
+
 public sealed class MessageContractTests
 {
- [Fact] public void OrderCreatedContainsRequiredMetadata(){var m=new OrderCreatedMessage("id",DateTimeOffset.UtcNow,"corr","1.0",1,"p",2,1);var j=JsonSerializer.Serialize(m);Assert.Contains("MessageId",j);Assert.Contains("Timestamp",j);Assert.Contains("CorrelationId",j);Assert.Contains("SchemaVersion",j);Assert.Contains("SequenceNumber",j);}
+    [Fact]
+    public void OrderCreatedContainsRequiredMetadata()
+    {
+        var message=new OrderCreatedMessage(
+            "id",
+            "corr",
+            "OrderCreated",
+            "1.0",
+            DateTimeOffset.UtcNow,
+            1,
+            "product",
+            2,
+            1);
+
+        var json=JsonSerializer.Serialize(message);
+
+        Assert.Contains("\"messageId\"",json);
+        Assert.Contains("\"correlationId\"",json);
+        Assert.Contains("\"messageType\"",json);
+        Assert.Contains("\"schemaVersion\"",json);
+        Assert.Contains("\"occurredAt\"",json);
+        Assert.Equal(TimeSpan.Zero,message.OccurredAt.Offset);
+    }
+
+    [Fact]
+    public void NewOptionalJsonFieldsDoNotBreakDeserialization()
+    {
+        const string json="""
+        {
+          "messageId":"id",
+          "correlationId":"corr",
+          "messageType":"OrderCreated",
+          "schemaVersion":"1.0",
+          "occurredAt":"2026-11-30T18:00:00+00:00",
+          "orderId":1,
+          "product":"p",
+          "quantity":2,
+          "sequenceNumber":1,
+          "futureOptionalField":"ignored"
+        }
+        """;
+
+        var message=JsonSerializer.Deserialize<OrderCreatedMessage>(json);
+        Assert.NotNull(message);
+        Assert.Equal("id",message!.MessageId);
+    }
 }
