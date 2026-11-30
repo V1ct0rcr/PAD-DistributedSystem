@@ -338,6 +338,10 @@ lab1-v1.0
 lab2-v1.0
 lab3-v1.0
 lab4-v1.0
+
+Corecția care adaugă comunicarea TCP socket explicită:
+lab2-v1.1
+lab4-v1.1
 ```
 
 Tag-urile trebuie să rămână imuabile după evaluare.
