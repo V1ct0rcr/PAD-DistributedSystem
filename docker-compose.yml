@@ -55,6 +55,12 @@ services:
       order-service-2: { condition: service_healthy }
     ports: ["8080:8080"]
 
+  external-socket-service:
+    build: { context: ., dockerfile: deployment/ExternalSocketService.Dockerfile }
+    environment:
+      SOCKET_PORT: ${SOCKET_PORT:-9000}
+    ports: ["9000:9000"]
+
   integration-service:
     build: { context: ., dockerfile: deployment/IntegrationService.Dockerfile }
     environment:
@@ -63,7 +69,12 @@ services:
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: ${RABBITMQ_USER}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
-    depends_on: { rabbitmq: { condition: service_healthy }, api: { condition: service_started } }
+      SOCKET_HOST: ${SOCKET_HOST:-external-socket-service}
+      SOCKET_PORT: ${SOCKET_PORT:-9000}
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+      api: { condition: service_started }
+      external-socket-service: { condition: service_started }
     ports: ["7000:8080"]
 
   order-consumer:
