@@ -1,25 +1,34 @@
-# LL1 - Dovada scenariului de eșec
+# LL1 - Dovada scenariului de esec
 
-## Starea inițială
-RabbitMQ, PostgreSQL, OrderConsumer și NotificationConsumer sunt pornite. Coada `orders_queue` este activă.
+## Starea initiala
+`CustomBroker`, PostgreSQL, OrderConsumer si NotificationConsumer sunt pornite. Brokerul are topicul `orders.created` si doua abonamente persistate.
 
-## Injectarea eșecului
-Se publică mesajul special cu `orderId=9002` și se oprește OrderConsumer după commit-ul local, în fereastra de 10 secunde, înainte de ACK.
+## Injectarea esecului
+Se publica mesajul special cu `orderId=9002`. OrderConsumer face commit local si apoi procesul se termina intentionat inainte de ACK.
 
-Comandă:
-`powershell -ExecutionPolicy Bypass -File .\scripts\failure-tests.ps1 -Scenario crash-window`
+Comanda reproductibila:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\tests\failure\run.ps1
+```
 
 ## Comportament observat
-Mesajul a produs efectul local, dar nu a primit ACK. RabbitMQ îl consideră neconfirmat și îl redelivrează după reconectarea consumatorului.
+Conexiunea consumatorului se inchide fara ACK. Brokerul pastreaza livrarea neconfirmata, aplica retry limitat cu backoff si o livreaza din nou dupa reconectare.
 
 ## Recuperare
-OrderConsumer verifică `processed_messages` după `messageId`. Mesajul redelivrat este detectat ca duplicat, efectul nu este repetat, apoi mesajul este confirmat.
+La redelivery, OrderConsumer gaseste acelasi `messageId` in `processed_messages`, nu repeta efectul local si trimite ACK.
 
-## Starea finală
-Comanda există o singură dată logic, mesajul este confirmat și coada se poate goli.
+## Starea finala
+Comanda exista o singura data logic, iar mesajul este confirmat.
 
-## Garanție
-Transport at-least-once + efect local idempotent prin deduplicare.
+## Poison message / DLQ
+`orderId=9001` produce NACK. Brokerul incearca maximum 3 livrari cu backoff + jitter, apoi scrie livrarea in DLQ persistent.
+
+## Backup si recovery
+Starea brokerului este persistata in `/data/broker-state.json`. Testul de failure reporneste `custom-broker`, dupa care publicarea si rutarea continua folosind abonamentele recuperate.
+
+## Garantie
+At-least-once + efect local idempotent prin deduplicare.
 
 ## Limite
-Nu se afirmă exactly-once global. Garanția depinde de tranzacția locală și de păstrarea markerului de deduplicare.
+Nu se afirma exactly-once global. Brokerul este single-node si nu replica starea intre masini.
