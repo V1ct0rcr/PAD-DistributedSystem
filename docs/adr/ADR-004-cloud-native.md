@@ -1,18 +1,31 @@
-# ADR-004: Docker Compose, configurare externă și CI
+# ADR-004: Docker Compose, configurare externa si CI
 
 ## Context
-LL4 cere pornire reproductibilă, configurare externă, secrets în afara codului, health/readiness, loguri structurate și verificare automată.
+LL4 cere pornire reproductibila, configurare externa, secrets in afara codului, health/readiness, loguri structurate si verificare automata.
 
 ## Decizie
-Fiecare serviciu are Dockerfile, iar întregul sistem este orchestrat prin Docker Compose. Configurația de mediu este transmisă prin variabile; repository-ul conține doar `.env.example`, iar `.env` este ignorat. Health reprezintă liveness, iar readiness verifică dependențele relevante. GitHub Actions rulează build/test și validarea Compose.
+Fiecare serviciu are Dockerfile, iar sistemul este orchestrat prin Docker Compose. Configuratia este furnizata prin variabile de mediu; repository-ul contine doar `.env.example`, iar `.env` nu se versioneaza.
+
+Componentele principale sunt API Gateway, doua replici OrderService, IntegrationService, CustomBroker, doi consumatori, ExternalSocketService si PostgreSQL. CustomBroker foloseste volum Docker separat pentru starea persistenta si DLQ.
+
+Porturile interne OrderService si PostgreSQL nu sunt publicate pe host. Liveness si readiness sunt separate: readiness verifica doar dependentele necesare pentru functia principala a serviciului. Serviciul TCP optional nu blocheaza readiness-ul IntegrationService.
+
+GitHub Actions ruleaza:
+- restore/build;
+- teste unitare si de contract;
+- validarea Docker Compose;
+- pornirea intregului stack;
+- teste de integrare;
+- teste xUnit de sistem;
+- scenarii de failure/recovery.
 
 ## Alternative
-- Pornire manuală a fiecărui proces: greu reproductibilă.
-- Secrete în appsettings/docker-compose: respins din motive de securitate.
-- Kubernetes: prea complex pentru dimensiunea proiectului.
+- Pornire manuala: respinsa, greu reproductibila.
+- Secrete in repository: respinse.
+- Kubernetes: prea complex pentru dimensiunea laboratorului.
 
-## Consecințe
-Sistemul poate fi pornit, verificat și oprit prin comenzi documentate, iar configurația diferită între medii nu necesită modificarea codului.
+## Consecinte
+Mediul local si CI pornesc aceeasi topologie, iar scenariile de defect sunt reproductibile.
 
-## Limită cunoscută
-Docker Compose oferă orchestration locală, nu autoscaling, rolling deployments sau secret management de nivel Kubernetes.
+## Limita cunoscuta
+Docker Compose nu ofera autoscaling, rolling deployment sau secret management de nivel Kubernetes.
