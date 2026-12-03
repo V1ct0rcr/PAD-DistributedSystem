@@ -1,25 +1,25 @@
-# Architecture
+# Arhitectura
+
 ```mermaid
 flowchart LR
-  C[Client] --> P[Reverse Proxy / API]
-  P --> S1[OrderService 1]
-  P --> S2[OrderService 2]
-  S1 --> DB[(PostgreSQL)]
-  S2 --> DB
-  I[Integration Service / Producer] --> R[(RabbitMQ)]
-  R --> OC[OrderConsumer]
-  R --> NC[NotificationConsumer]
-  OC --> DB
-  I --> P
+    C[Client] --> G[API Gateway :8080]
+    G --> O1[OrderService 1 HTTP :8080]
+    G --> O2[OrderService 2 HTTP :8080]
+    O1 --> DB[(PostgreSQL)]
+    O2 --> DB
+
+    I[IntegrationService :7000] -->|HTTP| G
+    I -->|gRPC HTTP/2 :8081| O1
+    I -->|TCP :9000| S[ExternalSocketService]
+    S -->|HTTP lookup| G
+
+    I -->|PUBLISH TCP :9100| B[CustomBroker]
+    B -->|orders.created| OC[OrderConsumer]
+    B -->|orders.created| NC[NotificationConsumer]
+    OC --> DB
+    NC --> DB
+
+    B --> BS[(broker-state.json + DLQ)]
 ```
 
-
-## Extensie LL2 - socket TCP
-
-~~~mermaid
-flowchart LR
-    Client --> IntegrationService
-    IntegrationService -- HTTP --> ApiGateway
-    IntegrationService -- TCP 9000 --> ExternalSocketService
-    IntegrationService --> RabbitMQ
-~~~
+Porturile 8080/8081 ale replicilor OrderService si 5432 PostgreSQL sunt interne retelei Docker. Pe host sunt expuse doar punctele de demonstratie: Gateway 8080, IntegrationService 7000, ExternalSocketService 9000 si CustomBroker 9100.
