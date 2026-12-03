@@ -1,18 +1,35 @@
-# ADR-003: Reverse proxy cu cache și mecanisme de reziliență
+# ADR-003: Reverse proxy cu cache, load balancing si rezilienta
 
 ## Context
-LL3 cere intermedierea accesului la servicii, caching și load balancing. Un backend poate deveni lent sau indisponibil fără ca întregul sistem să fie oprit.
+LL3 cere reverse proxy, cache, load balancing, pull conditionat, failover si mecanisme observabile de rezilienta.
 
 ## Decizie
-API Gateway funcționează ca reverse proxy. Folosește cache cu TTL de 15 secunde și invalidare după scrieri, Round-Robin pentru alegerea inițială, client affinity, timeout de 2 secunde, maximum 3 încercări cu exponential backoff și jitter, circuit breaker per backend, fallback și limită de 20 cereri concurente.
+API Gateway foloseste:
+- Round-Robin pentru cererile fara `X-Client-Id`;
+- affinity limitata doar pentru clientii care furnizeaza explicit `X-Client-Id`;
+- health probing activ la 1 secunda;
+- deadline total implicit 2 s;
+- maximum 2 incercari pe backend, fiecare cu timeout 750 ms;
+- backoff cu jitter;
+- circuit breaker cu starile Closed, Open si HalfOpen;
+- fallback la replica sanatoasa;
+- limita de 20 cereri concurente.
+
+Raspunsurile 408/502/503/504 sunt considerate tranzitorii. Un 500 determinist nu este tratat automat ca defect de nod.
+
+Cache-ul are TTL 15 s, limita de dimensiune si contor de generatie. Un GET lent pornit inaintea unui PUT nu mai poate repopula cache-ul cu o valoare veche dupa invalidare.
+
+Gateway-ul pastreaza Content-Type la POST/PUT, astfel incat XML poate traversa proxy-ul. OrderService foloseste `ReturnHttpNotAcceptable=true`, ETag, Last-Modified, `If-None-Match`, `If-Modified-Since` si 304.
+
+Replicile OrderService si PostgreSQL nu mai publica porturi pe host, deci accesul normal trece prin gateway.
 
 ## Alternative
-- Acces direct la backend: fără transparență și fără control centralizat.
-- Random load balancing: simplu, dar mai greu de demonstrat determinist.
-- Cache fără TTL/invalidation: respins din cauza riscului de date învechite.
+- Acces direct la backend: respins.
+- Cache fara generatie: risc de race GET/PUT.
+- Circuit fara HalfOpen: recuperare insuficient controlata.
 
-## Consecințe
-Cererile pot continua prin replica sănătoasă când una eșuează, iar citirile repetate pot fi servite din cache. Sunt colectate latențe pentru p50/p95/p99.
+## Consecinte
+Failover-ul este determinist si masurabil, iar cache-ul nu poate reintroduce date stale dupa scriere.
 
-## Limită cunoscută
-Cache-ul și client affinity sunt în memoria instanței Gateway; la scalarea Gateway-ului ar necesita stocare distribuită.
+## Limita cunoscuta
+Cache-ul, affinity si circuit breaker-ul sunt locale unei instante Gateway.
