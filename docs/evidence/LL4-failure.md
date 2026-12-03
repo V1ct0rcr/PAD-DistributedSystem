@@ -1,26 +1,29 @@
-# LL4 - Dovada scenariului de eșec
+# LL4 - Dovada scenariului de esec
 
-## Starea inițială
-Sistemul rulează prin Docker Compose, cu health/readiness active.
+## Starea initiala
+Stack-ul ruleaza prin Docker Compose, cu health/readiness si volume persistente pentru PostgreSQL si CustomBroker.
 
-## Injectarea eșecului
-Se termină forțat procesul OrderConsumer:
-`docker compose kill order-consumer`
+## Injectarea esecului
+OrderConsumer este terminat intentionat in scenariul LL1 dupa efectul local, inainte de ACK. Containerul are `restart: on-failure`.
 
 ## Comportament observat
-Containerul se oprește cu cod de eroare. Politica `restart: on-failure` permite repornirea automată.
+Containerul se termina cu eroare si este repornit. CustomBroker pastreaza livrarea neconfirmata in volumul sau si o poate retrimite dupa reconectare.
 
 ## Recuperare
-Se verifică starea cu:
-`docker compose ps`
+Se verifica:
 
-Apoi se verifică health/readiness și se rulează smoke test-ul.
+```powershell
+docker compose ps
+docker compose logs --since 30s order-consumer custom-broker
+```
 
-## Starea finală
-Serviciile necesare revin operaționale, iar sistemul poate continua procesarea.
+Workflow-ul `.github/workflows/system-tests.yml` reproduce automat pornirea, testarea defectelor si oprirea cu `docker compose down -v`.
 
-## Garanție
-Pornire și recuperare reproductibile la nivel de container pentru componentele configurate cu restart policy.
+## Starea finala
+Consumerul revine, mesajul redelivrat este deduplicat si sistemul continua procesarea.
+
+## Garantie
+Pornire si recuperare reproductibile la nivel de containere pentru componentele configurate cu restart policy, plus persistenta brokerului prin volum.
 
 ## Limite
-Docker Compose nu oferă auto-healing distribuit la nivelul unui orchestrator precum Kubernetes și nu poate recupera automat toate tipurile de defecte externe.
+Docker Compose nu este un orchestrator distribuit si nu garanteaza auto-healing pentru toate defectele externe.
