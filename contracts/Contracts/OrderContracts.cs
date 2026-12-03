@@ -2,19 +2,71 @@ using System.Text.Json.Serialization;
 
 namespace Contracts;
 
-public sealed record OrderCreatedMessage(
-    [property: JsonPropertyName("messageId")] string MessageId,
-    [property: JsonPropertyName("correlationId")] string CorrelationId,
-    [property: JsonPropertyName("messageType")] string MessageType,
-    [property: JsonPropertyName("schemaVersion")] string SchemaVersion,
-    [property: JsonPropertyName("occurredAt")] DateTimeOffset OccurredAt,
-    [property: JsonPropertyName("orderId")] int OrderId,
-    [property: JsonPropertyName("product")] string Product,
-    [property: JsonPropertyName("quantity")] int Quantity,
-    [property: JsonPropertyName("sequenceNumber")] int SequenceNumber);
+public sealed class OrderCreatedMessage
+{
+    public OrderCreatedMessage() {}
+    public OrderCreatedMessage(string messageId,string correlationId,string messageType,string schemaVersion,DateTimeOffset occurredAt,int orderId,string product,int quantity,int sequenceNumber)
+    {
+        MessageId=messageId; CorrelationId=correlationId; MessageType=messageType; SchemaVersion=schemaVersion;
+        OccurredAt=occurredAt; OrderId=orderId; Product=product; Quantity=quantity; SequenceNumber=sequenceNumber;
+    }
 
-public sealed record CreateOrderRequest(string Product, int Quantity);
-public sealed record UpdateOrderRequest(string Product, int Quantity);
-public sealed record OrderResponse(int Id, string Product, int Quantity, DateTimeOffset CreatedAt, string SchemaVersion = "1.0");
-public sealed record PublishOrderRequest(int OrderId, string Product, int Quantity, int SequenceNumber = 1);
-public sealed record RemoteOrderRequest(string Product, int Quantity, bool SimulateLostResponse = false);
+    [JsonPropertyName("messageId")] public string MessageId { get; set; }=string.Empty;
+    [JsonPropertyName("correlationId")] public string CorrelationId { get; set; }=string.Empty;
+    [JsonPropertyName("messageType")] public string MessageType { get; set; }=string.Empty;
+    [JsonPropertyName("schemaVersion")] public string SchemaVersion { get; set; }="1.0";
+    [JsonPropertyName("occurredAt")] public DateTimeOffset OccurredAt { get; set; }
+    [JsonPropertyName("orderId")] public int OrderId { get; set; }
+    [JsonPropertyName("product")] public string Product { get; set; }=string.Empty;
+    [JsonPropertyName("quantity")] public int Quantity { get; set; }
+    [JsonPropertyName("sequenceNumber")] public int SequenceNumber { get; set; }
+}
+
+public sealed class CreateOrderRequest
+{
+    public CreateOrderRequest() {}
+    public CreateOrderRequest(string product,int quantity){Product=product;Quantity=quantity;}
+    public string Product { get; set; }=string.Empty;
+    public int Quantity { get; set; }
+}
+
+public sealed class UpdateOrderRequest
+{
+    public UpdateOrderRequest() {}
+    public UpdateOrderRequest(string product,int quantity){Product=product;Quantity=quantity;}
+    public string Product { get; set; }=string.Empty;
+    public int Quantity { get; set; }
+}
+
+public sealed class OrderResponse
+{
+    public OrderResponse() {}
+    public OrderResponse(int id,string product,int quantity,DateTimeOffset createdAt,string schemaVersion="1.0")
+    { Id=id; Product=product; Quantity=quantity; CreatedAt=createdAt; SchemaVersion=schemaVersion; }
+    public int Id { get; set; }
+    public string Product { get; set; }=string.Empty;
+    public int Quantity { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public string SchemaVersion { get; set; }="1.0";
+}
+
+public sealed class PublishOrderRequest
+{
+    public PublishOrderRequest() {}
+    public PublishOrderRequest(int orderId,string product,int quantity,int sequenceNumber=1)
+    {OrderId=orderId;Product=product;Quantity=quantity;SequenceNumber=sequenceNumber;}
+    public int OrderId { get; set; }
+    public string Product { get; set; }=string.Empty;
+    public int Quantity { get; set; }
+    public int SequenceNumber { get; set; }=1;
+}
+
+public sealed class RemoteOrderRequest
+{
+    public RemoteOrderRequest() {}
+    public RemoteOrderRequest(string product,int quantity,bool simulateLostResponse=false)
+    {Product=product;Quantity=quantity;SimulateLostResponse=simulateLostResponse;}
+    public string Product { get; set; }=string.Empty;
+    public int Quantity { get; set; }
+    public bool SimulateLostResponse { get; set; }
+}
