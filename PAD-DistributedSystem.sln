@@ -14,6 +14,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OrderConsumer", "src\consum
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NotificationConsumer", "src\consumers\NotificationConsumer\NotificationConsumer.csproj", "{366A591A-7B83-4B3F-9784-DE4ED7C0366A}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ExternalSocketService", "src\external-socket-service\ExternalSocketService\ExternalSocketService.csproj", "{A6D1C5B2-7E34-4C3D-9B92-0E5F4A7C8D11}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CustomBroker", "src\custom-broker\CustomBroker\CustomBroker.csproj", "{C5F2A2D0-4E8A-4F50-9D44-AD0F9C7B21A1}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "UnitTests", "tests\unit\UnitTests\UnitTests.csproj", "{085A6BF9-F84B-4900-9C54-2A71626BF256}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ContractTests", "tests\contract\ContractTests\ContractTests.csproj", "{FDBB2A8A-6877-49C2-A5E5-DA8F5B39FF10}"
@@ -48,6 +52,14 @@ Global
 		{366A591A-7B83-4B3F-9784-DE4ED7C0366A}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{366A591A-7B83-4B3F-9784-DE4ED7C0366A}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{366A591A-7B83-4B3F-9784-DE4ED7C0366A}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A6D1C5B2-7E34-4C3D-9B92-0E5F4A7C8D11}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A6D1C5B2-7E34-4C3D-9B92-0E5F4A7C8D11}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A6D1C5B2-7E34-4C3D-9B92-0E5F4A7C8D11}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A6D1C5B2-7E34-4C3D-9B92-0E5F4A7C8D11}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C5F2A2D0-4E8A-4F50-9D44-AD0F9C7B21A1}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C5F2A2D0-4E8A-4F50-9D44-AD0F9C7B21A1}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C5F2A2D0-4E8A-4F50-9D44-AD0F9C7B21A1}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C5F2A2D0-4E8A-4F50-9D44-AD0F9C7B21A1}.Release|Any CPU.Build.0 = Release|Any CPU
 		{085A6BF9-F84B-4900-9C54-2A71626BF256}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{085A6BF9-F84B-4900-9C54-2A71626BF256}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{085A6BF9-F84B-4900-9C54-2A71626BF256}.Release|Any CPU.ActiveCfg = Release|Any CPU
@@ -56,9 +68,5 @@ Global
 		{FDBB2A8A-6877-49C2-A5E5-DA8F5B39FF10}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{FDBB2A8A-6877-49C2-A5E5-DA8F5B39FF10}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{FDBB2A8A-6877-49C2-A5E5-DA8F5B39FF10}.Release|Any CPU.Build.0 = Release|Any CPU
-		{A6D1C5B2-7E34-4C3D-9B92-0E5F4A7C8D11}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{A6D1C5B2-7E34-4C3D-9B92-0E5F4A7C8D11}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{A6D1C5B2-7E34-4C3D-9B92-0E5F4A7C8D11}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{A6D1C5B2-7E34-4C3D-9B92-0E5F4A7C8D11}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal
