@@ -1,0 +1,32 @@
+syntax = "proto3";
+
+option csharp_namespace = "Pad.Ordering.V1";
+package pad.ordering.v1;
+
+service OrderRpc {
+  rpc CreateOrder (CreateOrderRequest) returns (OrderReply);
+  rpc GetOrder (GetOrderRequest) returns (OrderReply);
+}
+
+message CreateOrderRequest {
+  string product = 1;
+  int32 quantity = 2;
+  string correlation_id = 3;
+  string idempotency_key = 4;
+  string schema_version = 5;
+}
+
+message GetOrderRequest {
+  int32 id = 1;
+  string correlation_id = 2;
+  string schema_version = 3;
+}
+
+message OrderReply {
+  int32 id = 1;
+  string product = 2;
+  int32 quantity = 3;
+  string created_at_utc = 4;
+  string schema_version = 5;
+  bool idempotent_replay = 6;
+}
