@@ -1,16 +1,26 @@
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.EntityFrameworkCore;
 using OrderService.Data;
+using OrderService.Grpc;
 
 var builder=WebApplication.CreateBuilder(args);
 builder.Logging.ClearProviders();
 builder.Logging.AddJsonConsole();
 
+builder.WebHost.ConfigureKestrel(options=>
+{
+    options.ListenAnyIP(8080,o=>o.Protocols=HttpProtocols.Http1);
+    options.ListenAnyIP(8081,o=>o.Protocols=HttpProtocols.Http2);
+});
+
 var connectionString=builder.Configuration.GetConnectionString("Postgres")
     ?? Environment.GetEnvironmentVariable("POSTGRES_CONNECTION")
     ?? throw new InvalidOperationException("POSTGRES_CONNECTION is required.");
 
-builder.Services.AddControllers().AddXmlSerializerFormatters();
+builder.Services.AddControllers(options=>options.ReturnHttpNotAcceptable=true)
+    .AddXmlSerializerFormatters();
+builder.Services.AddGrpc();
 builder.Services.AddDbContext<OrderDbContext>(o=>o.UseNpgsql(connectionString));
 builder.Services.AddHealthChecks()
     .AddDbContextCheck<OrderDbContext>(tags:["ready"]);
@@ -35,6 +45,7 @@ app.Use(async (context,next)=>
 });
 
 app.MapControllers();
+app.MapGrpcService<OrderGrpcService>();
 app.MapHealthChecks("/health",new HealthCheckOptions{Predicate=_=>false});
 app.MapHealthChecks("/ready",new HealthCheckOptions{Predicate=x=>x.Tags.Contains("ready")});
 app.Run();
