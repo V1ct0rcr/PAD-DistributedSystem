@@ -21,7 +21,7 @@ OrderService emite `ETag` si `Last-Modified` si trateaza `If-None-Match` / `If-M
 POST/PUT pastreaza `Content-Type` original. DTO-urile au constructor fara parametri, XML este testat prin proxy, iar un `Accept` nesuportat produce 406.
 
 ## Benchmark
-`scripts/load-test.ps1` masoara separat request-uri cu cache si fara cache si salveaza p50/p95/p99 in JSON.
+`scripts/load-test.ps1` masoara separat request-uri cu cache si fara cache si salveaza p50/p95/p99 in JSON. Rularea CI din 03.12.2026, cate 100 cereri, a masurat fara cache: p50 3.89 ms, p95 7.26 ms, p99 12.62 ms; cu cache: p50 2.17 ms, p95 3.27 ms, p99 3.78 ms. Rezultatul este salvat de GitHub Actions ca artifact `ll3-cache-benchmark`.
 
 ## Garantie
 Deadline total, retry limitat, health activ, circuit breaker cu half-open, failover si cache invalidat sigur.
