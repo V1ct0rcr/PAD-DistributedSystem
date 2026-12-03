@@ -77,9 +77,12 @@ $logs=(docker compose logs --since 30s order-consumer | Out-String)
 Assert-True ($logs.Contains($correlation)) 'Recovery logs should preserve correlation ID'
 Assert-True ($logs.Contains('"eventName":"duplicate"')) 'Redelivery must be deduplicated after restart'
 
-Write-Host 'Failure: broker restart recovers persisted subscriptions/state'
+Write-Host 'Failure: broker backup recovery after corrupt primary state'
+docker compose exec -T custom-broker sh -c "printf '{broken' > /data/broker-state.json" | Out-Host
 docker compose restart custom-broker | Out-Host
 Start-Sleep -Seconds 2
+$recoveryLogs=(docker compose logs --since 15s custom-broker | Out-String)
+Assert-True ($recoveryLogs.Contains('"source":"backup"')) 'Broker must recover from .bak when primary state is corrupt'
 $recoveryId=9400 + (Get-Random -Minimum 1 -Maximum 300)
 Invoke-RestMethod -Method Post -Uri "$integration/api/v1/integration/publish" -ContentType 'application/json' -Body (@{orderId=$recoveryId;product='BrokerRecovery';quantity=1}|ConvertTo-Json) | Out-Null
 $recovered=$null
