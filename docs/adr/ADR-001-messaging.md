@@ -1,18 +1,24 @@
-# ADR-001: RabbitMQ cu livrare at-least-once
+# ADR-001: Broker propriu TCP cu livrare at-least-once
 
 ## Context
-LL1 cere comunicare asincronă producer–broker–consumer, ACK/NACK, retry limitat, deduplicare și DLQ. Căderea consumatorului după efectul local, dar înainte de ACK, poate produce redelivery.
+LL1 cere producer, broker propriu, minimum doi consumatori, protocol propriu, ACK/NACK, retry limitat cu backoff, deduplicare, rutare pe topicuri, stocare thread-safe, backup/recuperare si DLQ.
 
 ## Decizie
-Folosim RabbitMQ ca broker real. Mesajele sunt persistente, consumatorii folosesc ACK manual, retry-ul este limitat la 3 încercări, iar mesajele neprocesabile ajung în DLQ. Efectul local al OrderConsumer și marcarea `processed_messages` sunt în aceeași tranzacție PostgreSQL; `(consumer_name, message_id)` asigură deduplicarea.
+Implementam `CustomBroker` peste TCP. Protocolul este JSON-lines v1. Producerul trimite cadre `PUBLISH`, consumatorii trimit `SUBSCRIBE`, iar brokerul livreaza cadre `MESSAGE` si asteapta `ACK` sau `NACK`.
+
+TCP a fost ales in locul UDP deoarece fluxul necesita conexiune, livrare ordonata si confirmari explicite. Brokerul trateaza conexiunile concurent, pastreaza starea in colectii thread-safe si o persista atomic in `/data/broker-state.json`. La restart, abonamentele si livrarile neconfirmate sunt recuperate.
+
+Rutarea se face pe topicul `orders.created`, cu abonatii `order-consumer` si `notification-consumer`. Fiecare livrare are maximum 3 incercari. Dupa NACK sau deconectare se aplica backoff exponential cu jitter. Dupa limita de retry, mesajul este scris in DLQ persistent.
+
+`OrderConsumer` salveaza efectul local si `processed_messages` in aceeasi tranzactie PostgreSQL. Daca procesul cade dupa commit si inainte de ACK, brokerul redelivreaza mesajul, iar deduplicarea previne repetarea efectului.
 
 ## Alternative
-- Broker didactic propriu: mai simplu de controlat, dar mai puțin realist.
-- ACK automat: cod mai simplu, dar poate pierde mesaje la cădere.
-- Presupunere exactly-once: respinsă, deoarece transportul poate redelivra.
+- RabbitMQ: matur, dar ar delega cerintele LL1 catre un produs extern.
+- UDP: overhead mai mic, dar fara ordonare si confirmare de conexiune.
+- Exactly-once: respins; sistemul declara at-least-once plus efect idempotent.
 
-## Consecințe
-Sistemul oferă livrare at-least-once la nivelul transportului și efect idempotent pentru operațiile protejate prin deduplicare. Ordering-ul este declarat prin un singur OrderConsumer, prefetch 1 și SequenceNumber.
+## Consecinte
+Brokerul propriu demonstreaza explicit protocolul, concurenta, topic routing, retry/backoff, DLQ si recovery.
 
-## Limită cunoscută
-Nu garantăm exactly-once global și nici ordering global dacă se introduc mai mulți consumatori concurenți sau partiționare.
+## Limita cunoscuta
+Protocolul este didactic si nu are TLS, autentificare sau replicare distribuita a brokerului.
