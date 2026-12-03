@@ -200,11 +200,11 @@ sealed class BrokerStore
             foreach(var item in state.Subscriptions) _subscriptions[item.Key]=item;
             foreach(var item in state.Deliveries.Where(x=>!x.Acked&&!x.DeadLettered))
                 _deliveries[item.DeliveryId]=item;
-            Log("state_recovered","success",new{subscriptions=_subscriptions.Count,pending=_deliveries.Count});
+            BrokerLog.Write("state_recovered","success",new{subscriptions=_subscriptions.Count,pending=_deliveries.Count});
         }
         catch(Exception ex)
         {
-            Log("state_recovered","error",new{error=ex.Message});
+            BrokerLog.Write("state_recovered","error",new{error=ex.Message});
         }
     }
 
@@ -290,7 +290,7 @@ sealed class BrokerStore
             Directory.CreateDirectory(Path.GetDirectoryName(_path) ?? ".");
             await File.AppendAllTextAsync(dlqPath,JsonSerializer.Serialize(item)+Environment.NewLine);
             await PersistAsync();
-            Log("dead_letter","stored",new{item.DeliveryId,item.MessageId,item.SubscriberId,item.Attempt,reason});
+            BrokerLog.Write("dead_letter","stored",new{item.DeliveryId,item.MessageId,item.SubscriberId,item.Attempt,reason});
         }
     }
 
@@ -351,4 +351,21 @@ sealed class DeliveryRecord
     public bool Acked { get; set; }
     public bool DeadLettered { get; set; }
     public string? LastError { get; set; }
+}
+
+
+static class BrokerLog
+{
+    public static void Write(string eventName,string result,object? details=null)
+    {
+        Console.WriteLine(JsonSerializer.Serialize(new
+        {
+            timestamp=DateTimeOffset.UtcNow,
+            level=result=="error" ? "error" : "info",
+            component="CustomBroker",
+            eventName,
+            result,
+            details
+        }));
+    }
 }
