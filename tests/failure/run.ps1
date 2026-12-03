@@ -20,7 +20,8 @@ Write-Host 'Failure: deterministic backend failover'
 $affinityClient=$null
 for($i=0;$i -lt 8;$i++){
     $candidate="affinity-$([guid]::NewGuid().ToString('N'))"
-    $r=Invoke-WebRequest -UseBasicParsing -Uri "$proxy/api/v1/orders" -Headers @{'X-Client-Id'=$candidate}
+    $pinUri="$proxy/api/v1/orders?pin=$candidate"
+    $r=Invoke-WebRequest -UseBasicParsing -Uri $pinUri -Headers @{'X-Client-Id'=$candidate}
     $served=[string]($r.Headers['X-Served-By'] | Select-Object -First 1)
     if($served -match 'order-service-1'){$affinityClient=$candidate;break}
 }
@@ -29,7 +30,8 @@ Assert-True ($null -ne $affinityClient) 'Test must first pin a client to order-s
 docker compose stop order-service-1 | Out-Host
 try{
     Start-Sleep -Seconds 2
-    $response=Invoke-WebRequest -UseBasicParsing -Uri "$proxy/api/v1/orders" -Headers @{'X-Client-Id'=$affinityClient;'X-Correlation-Id'=[guid]::NewGuid().ToString('N')}
+    $failoverUri="$proxy/api/v1/orders?failover=$([guid]::NewGuid().ToString('N'))"
+    $response=Invoke-WebRequest -UseBasicParsing -Uri $failoverUri -Headers @{'X-Client-Id'=$affinityClient;'X-Correlation-Id'=[guid]::NewGuid().ToString('N')}
     $servedAfter=[string]($response.Headers['X-Served-By'] | Select-Object -First 1)
     Assert-True ($response.StatusCode -eq 200) 'Gateway should fall back to healthy backend'
     Assert-True ($servedAfter -match 'order-service-2') 'Pinned request must fail over to order-service-2'
