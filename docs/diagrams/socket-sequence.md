@@ -1,15 +1,21 @@
-# LL2 - Comunicare prin TCP socket
+# TCP socket sequence
 
-~~~mermaid
+```mermaid
 sequenceDiagram
     participant C as Client
     participant I as IntegrationService
     participant S as ExternalSocketService
-    C->>I: GET /api/v1/integration/socket-order/{id}
-    I->>S: TCP connect port 9000
-    I->>S: ORDER_STATUS|id|correlationId
-    S-->>I: ORDER_STATUS|id|ACCEPTED|correlationId
-    I-->>C: JSON response
-~~~
+    participant G as API Gateway
+    participant O as OrderService
 
-Implementarea folosește explicit `TcpClient` în IntegrationService și `TcpListener` în ExternalSocketService.
+    C->>I: GET /socket-order/{id}
+    I->>S: TCP ORDER_STATUS|id|correlationId
+    S->>G: GET /api/v1/orders/{id}
+    G->>O: forwarded GET
+    O-->>G: order / 404
+    G-->>S: order / 404
+    S-->>I: ORDER_STATUS|id|FOUND|correlationId
+    I-->>C: 200
+
+    Note over S: read timeout + connection limit
+```
