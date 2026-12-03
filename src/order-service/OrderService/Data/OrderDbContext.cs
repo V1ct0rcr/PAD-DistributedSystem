@@ -15,6 +15,7 @@ public sealed class OrderDbContext(DbContextOptions<OrderDbContext> options) : D
         modelBuilder.Entity<Order>().Property(x => x.Product).HasColumnName("product");
         modelBuilder.Entity<Order>().Property(x => x.Quantity).HasColumnName("quantity");
         modelBuilder.Entity<Order>().Property(x => x.CreatedAt).HasColumnName("created_at");
+        modelBuilder.Entity<Order>().Property(x => x.UpdatedAt).HasColumnName("updated_at");
         modelBuilder.Entity<Order>().Property(x => x.Id).HasColumnName("id");
 
         modelBuilder.Entity<IdempotencyRecord>().ToTable("idempotency_records").HasKey(x => x.Key);
