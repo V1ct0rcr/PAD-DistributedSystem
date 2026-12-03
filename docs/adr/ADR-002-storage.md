@@ -1,24 +1,28 @@
-# ADR-002: HTTP și TCP socket pentru comunicarea inter-servicii
+# ADR-002: HTTP, gRPC si TCP pentru comunicarea inter-servicii
 
 ## Context
-LL2 introduce comunicarea sincronă între servicii. Proiectul are atât apeluri HTTP cu contract versionat, cât și o demonstrație explicită de comunicare prin socket TCP. Pentru operațiile HTTP cu efect, un răspuns se poate pierde după ce operația remote a fost deja executată.
+LL2 cere comunicare sincronă, contracte explicite, deadline, retry, idempotenta si tratarea erorilor.
 
 ## Decizie
-Pentru fluxul principal folosim HTTP REST cu deadline explicit de 1 secundă și maximum 2 încercări. Retry-ul păstrează aceeași `Idempotency-Key` și același correlation ID.
+`OrderService` expune:
+- HTTP REST pe portul intern 8080;
+- gRPC pe HTTP/2, portul intern 8081, folosind `contracts/protos/order.proto`.
 
-Separat, `IntegrationService` folosește explicit `TcpClient` pentru a comunica cu `ExternalSocketService`, care ascultă pe portul 9000 folosind `TcpListener`. Protocolul didactic este text, delimitat prin `|`, de exemplu:
-`ORDER_STATUS|42|<correlationId>`.
+`IntegrationService` apeleaza gRPC cu deadline si trateaza `DEADLINE_EXCEEDED`, `UNAVAILABLE` si `ALREADY_EXISTS`. Contractul include `correlation_id`, `idempotency_key` si `schema_version`.
 
-Serverul răspunde:
-`ORDER_STATUS|42|ACCEPTED|<correlationId>`.
+Pentru HTTP, cheia `Idempotency-Key` este preluata de la client si reutilizata la retry. Retry-ul trateaza timeout si `HttpRequestException`, are backoff cu jitter si numar configurabil de incercari. Deadline-ul ramas este propagat prin `X-Request-Deadline-Ms`.
+
+Concurenta pe aceeasi cheie este rezolvata prin cheia primara din `idempotency_records`; la conflict, serviciul citeste rezultatul deja salvat in loc sa raspunda 500.
+
+Separat, `IntegrationService` foloseste `TcpClient` catre `ExternalSocketService` pe portul 9000. Serverul are timeout de citire, limita de conexiuni, valideaza correlation ID si consulta comanda reala prin API.
 
 ## Alternative
-- Doar HTTP: suficient pentru integrarea aplicației, dar nu demonstrează explicit API-ul socket.
-- UDP: mai simplu ca overhead, dar nu oferă conexiune și livrare ordonată; TCP este mai potrivit pentru demonstrația request-response.
-- gRPC: valid pentru RPC, dar nu ar demonstra direct `TcpClient`/`TcpListener`.
+- Doar HTTP: mai simplu, dar nu demonstreaza RPC gRPC.
+- UDP pentru socket: nepotrivit pentru request-response fiabil.
+- Readiness dependent de socket: respins, deoarece publicarea trebuie sa ramana functionala cand serviciul TCP este cazut.
 
-## Consecințe
-Proiectul demonstrează două forme de comunicare sincronă: HTTP la nivel aplicație și socket TCP explicit. Socket-ul are timeout, correlation ID și tratare pentru indisponibilitatea serverului.
+## Consecinte
+Proiectul demonstreaza trei stiluri de comunicare sincrona si politici explicite de deadline/idempotenta.
 
-## Limită cunoscută
-Protocolul TCP este intenționat minimal și didactic. Nu implementează autentificare, criptare TLS, framing binar sau reconectare persistentă; pentru producție s-ar folosi un protocol bine definit și securizat.
+## Limita cunoscuta
+Serviciul TCP ramane didactic si nu implementeaza TLS sau autentificare.
