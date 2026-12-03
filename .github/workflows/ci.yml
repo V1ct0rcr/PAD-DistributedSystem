@@ -16,5 +16,3 @@ jobs:
           POSTGRES_DB: pad
           POSTGRES_USER: paduser
           POSTGRES_PASSWORD: ci-secret
-          RABBITMQ_USER: paduser
-          RABBITMQ_PASSWORD: ci-secret
