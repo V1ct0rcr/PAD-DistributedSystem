@@ -191,21 +191,33 @@ sealed class BrokerStore
 
     public async Task LoadAsync()
     {
-        if(!File.Exists(_path)) return;
-        try
+        var candidates=new[]{_path,_path+".bak"};
+        foreach(var candidate in candidates)
         {
-            var json=await File.ReadAllTextAsync(_path);
-            var state=JsonSerializer.Deserialize<PersistedState>(json);
-            if(state is null) return;
-            foreach(var item in state.Subscriptions) _subscriptions[item.Key]=item;
-            foreach(var item in state.Deliveries.Where(x=>!x.Acked&&!x.DeadLettered))
-                _deliveries[item.DeliveryId]=item;
-            BrokerLog.Write("state_recovered","success",new{subscriptions=_subscriptions.Count,pending=_deliveries.Count});
+            if(!File.Exists(candidate)) continue;
+            try
+            {
+                var json=await File.ReadAllTextAsync(candidate);
+                var state=JsonSerializer.Deserialize<PersistedState>(json);
+                if(state is null) continue;
+                foreach(var item in state.Subscriptions) _subscriptions[item.Key]=item;
+                foreach(var item in state.Deliveries.Where(x=>!x.Acked&&!x.DeadLettered))
+                    _deliveries[item.DeliveryId]=item;
+                BrokerLog.Write("state_recovered","success",new
+                {
+                    source=candidate==_path ? "primary" : "backup",
+                    subscriptions=_subscriptions.Count,
+                    pending=_deliveries.Count
+                });
+                return;
+            }
+            catch(Exception ex)
+            {
+                BrokerLog.Write("state_recovery_candidate_failed","error",new{candidate,error=ex.Message});
+            }
         }
-        catch(Exception ex)
-        {
-            BrokerLog.Write("state_recovered","error",new{error=ex.Message});
-        }
+
+        BrokerLog.Write("state_recovered","empty",new{reason="no_valid_state_file"});
     }
 
     public async Task EnsureSubscriptionAsync(string topic,string subscriberId)
@@ -313,7 +325,10 @@ sealed class BrokerStore
                 Deliveries=_deliveries.Values.OrderBy(x=>x.DeliveryId).ToList()
             };
             var temp=_path+".tmp";
+            var backup=_path+".bak";
             await File.WriteAllTextAsync(temp,JsonSerializer.Serialize(state,new JsonSerializerOptions{WriteIndented=true}));
+            if(File.Exists(_path))
+                File.Copy(_path,backup,true);
             File.Move(temp,_path,true);
         }
         finally
