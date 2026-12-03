@@ -54,7 +54,7 @@ public sealed class OrdersProxyController(ResilientForwarder forwarder,ProxyCach
             var body=await resp.Content.ReadAsStringAsync(cancellationToken);
             var type=resp.Content.Headers.ContentType?.ToString()??"application/json";
             var etag=resp.Headers.ETag?.ToString();
-            var lastModified=resp.Content.Headers.LastModified?.ToString()??resp.Headers.TryGetValues("Last-Modified",out var lm)?lm.FirstOrDefault():null;
+            var lastModified=resp.Content.Headers.LastModified?.ToString();\n            if(string.IsNullOrWhiteSpace(lastModified) && resp.Headers.TryGetValues("Last-Modified",out var lm))\n                lastModified=lm.FirstOrDefault();
 
             Response.Headers["X-Cache"]="MISS";
             Response.Headers["X-Served-By"]=backend;
