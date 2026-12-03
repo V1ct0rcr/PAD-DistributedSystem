@@ -25,7 +25,7 @@ Comanda exista o singura data logic, iar mesajul este confirmat.
 `orderId=9001` produce NACK. Brokerul incearca maximum 3 livrari cu backoff + jitter, apoi scrie livrarea in DLQ persistent.
 
 ## Backup si recovery
-Starea brokerului este persistata in `/data/broker-state.json`. Testul de failure reporneste `custom-broker`, dupa care publicarea si rutarea continua folosind abonamentele recuperate.
+Starea brokerului este persistata in `/data/broker-state.json`, iar versiunea precedenta este pastrata in `/data/broker-state.json.bak`. Testul de failure corupe intentionat fisierul principal, reporneste `custom-broker`, verifica `source=backup`, apoi confirma ca publicarea si rutarea continua folosind starea recuperata.
 
 ## Garantie
 At-least-once + efect local idempotent prin deduplicare.
