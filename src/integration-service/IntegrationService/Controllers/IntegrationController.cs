@@ -1,5 +1,7 @@
 using System.Net.Http.Json;
 using Contracts;
+using Grpc.Core;
+using IntegrationService.Grpc;
 using IntegrationService.Messaging;
 using Microsoft.AspNetCore.Mvc;
 
@@ -7,7 +9,12 @@ namespace IntegrationService.Controllers;
 
 [ApiController]
 [Route("api/v1/integration")]
-public sealed class IntegrationController(CustomBrokerPublisher publisher,IHttpClientFactory clients,IntegrationService.Socket.ExternalSocketClient socketClient,ILogger<IntegrationController> logger) : ControllerBase
+public sealed class IntegrationController(
+    CustomBrokerPublisher publisher,
+    IHttpClientFactory clients,
+    IntegrationService.Socket.ExternalSocketClient socketClient,
+    OrderGrpcClient grpcClient,
+    ILogger<IntegrationController> logger) : ControllerBase
 {
     private string CorrelationId => Request.Headers["X-Correlation-Id"].First();
 
@@ -57,6 +64,51 @@ public sealed class IntegrationController(CustomBrokerPublisher publisher,IHttpC
         {
             logger.LogError(ex,"TCP socket call failed for correlation {CorrelationId}",CorrelationId);
             return StatusCode(503,new{error="TCP socket service unavailable",correlationId=CorrelationId});
+        }
+    }
+
+    [HttpPost("remote-order-grpc")]
+    public async Task<IActionResult> RemoteOrderGrpc(
+        RemoteOrderRequest request,
+        [FromHeader(Name="Idempotency-Key")] string? idempotencyKey,
+        CancellationToken ct)
+    {
+        if(string.IsNullOrWhiteSpace(idempotencyKey))
+            return BadRequest(new{error="Idempotency-Key header is required.",correlationId=CorrelationId});
+
+        var deadlineMs=int.TryParse(Request.Headers["X-Request-Deadline-Ms"].FirstOrDefault(),out var supplied)
+            ? Math.Clamp(supplied,100,10000)
+            : 2500;
+
+        try
+        {
+            var reply=await grpcClient.CreateAsync(
+                request.Product,request.Quantity,CorrelationId,idempotencyKey,
+                TimeSpan.FromMilliseconds(deadlineMs),ct);
+
+            return Ok(new
+            {
+                transport="grpc",
+                reply.Id,
+                reply.Product,
+                reply.Quantity,
+                reply.CreatedAtUtc,
+                reply.SchemaVersion,
+                reply.IdempotentReplay,
+                correlationId=CorrelationId
+            });
+        }
+        catch(RpcException ex) when(ex.StatusCode==StatusCode.DeadlineExceeded)
+        {
+            return StatusCode(504,new{error="gRPC deadline exceeded",correlationId=CorrelationId});
+        }
+        catch(RpcException ex) when(ex.StatusCode==StatusCode.Unavailable)
+        {
+            return StatusCode(503,new{error="gRPC service unavailable",correlationId=CorrelationId});
+        }
+        catch(RpcException ex) when(ex.StatusCode==StatusCode.AlreadyExists)
+        {
+            return Conflict(new{error=ex.Status.Detail,correlationId=CorrelationId});
         }
     }
 
