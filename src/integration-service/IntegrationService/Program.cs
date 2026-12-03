@@ -1,3 +1,4 @@
+using IntegrationService.Grpc;
 using IntegrationService.Health;
 using IntegrationService.Messaging;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
@@ -8,6 +9,7 @@ builder.Logging.AddJsonConsole();
 builder.Services.AddControllers();
 builder.Services.AddSingleton<CustomBrokerPublisher>();
 builder.Services.AddSingleton<IntegrationService.Socket.ExternalSocketClient>();
+builder.Services.AddSingleton<OrderGrpcClient>();
 builder.Services.AddHttpClient("orders");
 builder.Services.AddHealthChecks()
     .AddCheck<CustomBrokerReadinessHealthCheck>("custom-broker",tags:["ready"]);
