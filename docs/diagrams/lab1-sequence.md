@@ -1,19 +1,29 @@
-# LL1 sequence: crash after local effect, before ACK
+# LL1 sequence
+
 ```mermaid
 sequenceDiagram
- participant P as Producer
- participant R as RabbitMQ
- participant C as OrderConsumer
- participant D as PostgreSQL
- P->>R: OrderCreated(messageId, correlationId, v1)
- R->>C: deliver
- C->>D: transaction: effect + processed_message
- D-->>C: COMMIT
- Note over C: crash before ACK
- C--xR: connection lost
- R->>R: requeue unacked message
- R->>C: redelivery
- C->>D: messageId already processed?
- D-->>C: yes
- C->>R: ACK without repeating effect
+    participant P as IntegrationService
+    participant B as CustomBroker
+    participant O as OrderConsumer
+    participant N as NotificationConsumer
+    participant DB as PostgreSQL
+
+    O->>B: SUBSCRIBE orders.created
+    N->>B: SUBSCRIBE orders.created
+    P->>B: PUBLISH orders.created
+    B-->>P: PUBACK
+    B->>O: MESSAGE attempt=1
+    O->>DB: local effect + processed_messages
+    O--xB: crash before ACK
+    B->>B: bounded backoff
+    O->>B: reconnect + SUBSCRIBE
+    B->>O: MESSAGE attempt=2
+    O->>DB: duplicate detected
+    O-->>B: ACK
+
+    B->>N: MESSAGE
+    N->>DB: dedup notification
+    N-->>B: ACK
 ```
+
+Dupa maximum 3 incercari nereusite, brokerul muta livrarea in DLQ persistent.
