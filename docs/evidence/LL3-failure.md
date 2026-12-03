@@ -1,25 +1,30 @@
-# LL3 - Dovada scenariului de eșec
+# LL3 - Dovada scenariilor de esec
 
-## Starea inițială
-Două instanțe OrderService sunt disponibile prin API Gateway.
+## Failover determinist
+Testul creeaza mai intai affinity pentru un client si confirma prin `X-Served-By` ca acesta este legat de `order-service-1`. Abia apoi opreste acea replica si repeta cererea cu acelasi client.
 
-## Injectarea eșecului
-Se oprește `order-service-1` și se trimit cereri prin Gateway.
+Asteptat: cererea este servita de `order-service-2`, deci testul exercita explicit failover-ul si nu poate trece doar pentru ca round-robin a ales din start replica sanatoasa.
 
-Comandă:
-`powershell -ExecutionPolicy Bypass -File .\scripts\failure-tests.ps1 -Scenario backend-outage`
+## Circuit breaker
+Circuitul are starile Closed, Open si HalfOpen. Esec-ul este inregistrat o data pentru cererea catre backend dupa epuizarea incercarilor, nu o data pentru fiecare tentativa. 500 determinist nu este tratat ca defect tranzitoriu de nod.
 
-## Comportament observat
-Gateway înregistrează eșecuri și timeout-uri pentru backend-ul indisponibil. După prag, circuit breaker-ul îl evită temporar.
+## Health activ
+`BackendHealthProbeService` verifica periodic `/health` pentru fiecare backend si scoate backend-urile nesanatoase din selectia normala.
 
-## Recuperare
-Cererile sunt trimise către cealaltă replică. După repornirea backend-ului și expirarea perioadei circuitului, acesta poate reintra în rotație.
+## Cache race
+Cache-ul foloseste un contor de generatie. Un GET pornit inainte de o scriere nu poate salva raspunsul vechi dupa `Clear()`. Scenariul este acoperit de test unitar.
 
-## Starea finală
-Serviciul rămâne disponibil prin replica sănătoasă, iar ambele backend-uri pot reveni în stare operațională.
+## Pull conditionat
+OrderService emite `ETag` si `Last-Modified` si trateaza `If-None-Match` / `If-Modified-Since` cu 304. Gateway propaga headerele conditionale.
 
-## Garanție
-Fallback controlat, retry limitat, timeout explicit și izolare prin circuit breaker.
+## XML
+POST/PUT pastreaza `Content-Type` original. DTO-urile au constructor fara parametri, XML este testat prin proxy, iar un `Accept` nesuportat produce 406.
+
+## Benchmark
+`scripts/load-test.ps1` masoara separat request-uri cu cache si fara cache si salveaza p50/p95/p99 in JSON.
+
+## Garantie
+Deadline total, retry limitat, health activ, circuit breaker cu half-open, failover si cache invalidat sigur.
 
 ## Limite
-Dacă toate backend-urile sunt indisponibile, Gateway returnează 503.
+Daca toate backend-urile sunt indisponibile, Gateway returneaza 503 sau 504, in functie de cauza.
