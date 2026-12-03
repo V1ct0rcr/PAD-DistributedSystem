@@ -6,7 +6,7 @@ function Measure-Requests([string]$Mode){
     $times=@()
     for($i=0;$i -lt $Requests;$i++){
         if($Mode -eq 'without-cache'){
-            $uri="$base?probe=$([guid]::NewGuid().ToString('N'))"
+            $uri="${base}?probe=$([guid]::NewGuid().ToString('N'))"
         } else {
             $uri=$base
         }
