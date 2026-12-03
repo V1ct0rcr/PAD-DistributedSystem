@@ -1,19 +1,25 @@
-# LL4 - Diagramă de deployment
+# LL4 - Diagrama de deployment
 
-~~~mermaid
+```mermaid
 flowchart LR
-    Client --> Gateway[API Gateway]
-    Gateway --> OS1[OrderService 1]
-    Gateway --> OS2[OrderService 2]
-    OS1 --> PG[(PostgreSQL)]
+    Client --> Gateway[API Gateway :8080]
+    Gateway --> OS1[OrderService 1 HTTP :8080 / gRPC :8081]
+    Gateway --> OS2[OrderService 2 HTTP :8080 / gRPC :8081]
+    OS1 --> PG[(PostgreSQL :5432 internal)]
     OS2 --> PG
-    Integration[IntegrationService] --> Gateway
-    Integration --> Rabbit[(RabbitMQ)]
-    Rabbit --> OC[OrderConsumer]
-    Rabbit --> NC[NotificationConsumer]
+
+    Integration[IntegrationService :7000] --> Gateway
+    Integration -->|gRPC| OS1
+    Integration -->|TCP :9000| Socket[ExternalSocketService]
+    Integration -->|TCP :9100| Broker[CustomBroker]
+
+    Broker --> OC[OrderConsumer]
+    Broker --> NC[NotificationConsumer]
+    Broker --> State[(brokerdata volume)]
     OC --> PG
     NC --> PG
-    CI[GitHub Actions] --> Tests[Build + tests + docker compose config]
-~~~
 
-Containerele primesc configurația prin variabile de mediu. `.env` nu este versionat, iar `.env.example` documentează variabilele necesare.
+    CI[GitHub Actions] --> Tests[Build + unit + contract + system + failure tests]
+```
+
+Pe host sunt expuse Gateway 8080, IntegrationService 7000, ExternalSocketService 9000 si CustomBroker 9100. OrderService si PostgreSQL raman interne retelei Docker.
