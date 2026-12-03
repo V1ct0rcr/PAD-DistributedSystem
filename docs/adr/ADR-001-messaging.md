@@ -6,7 +6,7 @@ LL1 cere producer, broker propriu, minimum doi consumatori, protocol propriu, AC
 ## Decizie
 Implementam `CustomBroker` peste TCP. Protocolul este JSON-lines v1. Producerul trimite cadre `PUBLISH`, consumatorii trimit `SUBSCRIBE`, iar brokerul livreaza cadre `MESSAGE` si asteapta `ACK` sau `NACK`.
 
-TCP a fost ales in locul UDP deoarece fluxul necesita conexiune, livrare ordonata si confirmari explicite. Brokerul trateaza conexiunile concurent, pastreaza starea in colectii thread-safe si o persista atomic in `/data/broker-state.json`. La restart, abonamentele si livrarile neconfirmate sunt recuperate.
+TCP a fost ales in locul UDP deoarece fluxul necesita conexiune, livrare ordonata si confirmari explicite. Brokerul trateaza conexiunile concurent, pastreaza starea in colectii thread-safe si o persista atomic in `/data/broker-state.json`. Inainte de inlocuirea starii, versiunea precedenta este salvata ca `.bak`; la pornire se incearca fisierul principal, apoi backup-ul. Astfel, abonamentele si livrarile neconfirmate pot fi recuperate inclusiv dupa coruperea fisierului principal.
 
 Rutarea se face pe topicul `orders.created`, cu abonatii `order-consumer` si `notification-consumer`. Fiecare livrare are maximum 3 incercari. Dupa NACK sau deconectare se aplica backoff exponential cu jitter. Dupa limita de retry, mesajul este scris in DLQ persistent.
 
