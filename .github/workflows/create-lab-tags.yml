@@ -20,7 +20,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          for tag in lab1-v1.0 lab2-v1.0 lab3-v1.0 lab4-v1.0 lab2-v1.1 lab4-v1.1; do
+          for tag in lab1-v1.0 lab2-v1.0 lab3-v1.0 lab4-v1.0 lab2-v1.1 lab4-v1.1 lab1-v1.1 lab2-v1.2 lab3-v1.1 lab4-v1.2; do
             if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
               echo "$tag already exists; leaving it unchanged."
             else
