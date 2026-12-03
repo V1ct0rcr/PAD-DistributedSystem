@@ -44,6 +44,16 @@ jobs:
       - name: xUnit system tests
         run: dotnet test tests/system/SystemTests/SystemTests.csproj --configuration Release
 
+      - name: Cache benchmark
+        shell: pwsh
+        run: ./scripts/load-test.ps1 -Requests 100 -Output load-test-results.json
+
+      - name: Save cache benchmark
+        uses: actions/upload-artifact@v4
+        with:
+          name: ll3-cache-benchmark
+          path: load-test-results.json
+
       - name: Failure and recovery scripts
         shell: pwsh
         run: ./tests/failure/run.ps1
