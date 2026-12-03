@@ -2,77 +2,87 @@
 
 ## Pornire
 
-1. Copiază `.env.example` în `.env`.
-2. Completează valorile locale fără a le comite în repository.
-3. Rulează:
-
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\start.ps1
+Copy-Item .env.example .env
+docker compose up -d --build
 ```
 
-4. Verifică:
-- `http://localhost:8080/health` și `/ready`;
-- `http://localhost:7000/health` și `/ready`;
-- `http://localhost:5001/ready`;
-- `http://localhost:5002/ready`;
-- RabbitMQ UI la `http://localhost:15672`.
+Verifica:
 
-## Verificare automată
+```text
+http://localhost:8080/health
+http://localhost:8080/ready
+http://localhost:7000/health
+http://localhost:7000/ready
+```
+
+OrderService si PostgreSQL sunt interne retelei Docker si nu au porturi publicate pe host.
+
+## Verificare automata
 
 ```powershell
 dotnet test .\tests\unit\UnitTests\UnitTests.csproj
 dotnet test .\tests\contract\ContractTests\ContractTests.csproj
 powershell -ExecutionPolicy Bypass -File .\tests\integration\run.ps1
+dotnet test .\tests\system\SystemTests\SystemTests.csproj
 powershell -ExecutionPolicy Bypass -File .\tests\failure\run.ps1
 ```
 
-## LL1: crash după efectul local, înainte de ACK
+## LL1
+
+Publicare normala:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\failure-tests.ps1 -Scenario crash-window
+Invoke-RestMethod -Method Post -Uri "http://localhost:7000/api/v1/integration/publish" -ContentType "application/json" -Body '{"orderId":9301,"product":"Demo","quantity":1}'
 ```
 
-Oprește `order-consumer` în fereastra indicată, apoi pornește-l. Așteptat: redelivery, log `duplicate`, fără al doilea efect local, apoi ACK.
+Brokerul propriu este expus pe TCP 9100. Poison message 9001 ajunge in DLQ dupa retry limitat. Mesajul 9002 produce crash dupa efectul local si inainte de ACK, apoi redelivery + deduplicare.
 
-## LL2: răspuns pierdut
+## LL2 gRPC
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\failure-tests.ps1 -Scenario lost-response
+Invoke-RestMethod -Method Post -Uri "http://localhost:7000/api/v1/integration/remote-order-grpc" -Headers @{"Idempotency-Key"="demo-grpc-1";"X-Correlation-Id"="demo-correlation-1"} -ContentType "application/json" -Body '{"product":"gRPC Demo","quantity":1}'
 ```
 
-Așteptat: primul request face commit dar depășește deadline-ul; retry-ul păstrează aceeași `Idempotency-Key` și același correlation ID.
+## LL2 TCP
 
-## LL3: backend indisponibil
+Mai intai foloseste un orderId existent, apoi:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\failure-tests.ps1 -Scenario backend-outage
+Invoke-RestMethod -Uri "http://localhost:7000/api/v1/integration/socket-order/9301" -Headers @{"X-Correlation-Id"="demo-socket-123"}
 ```
 
-Așteptat: timeout/retry limitat, circuit breaker și fallback către replica disponibilă. Verifică `/proxy/status` și `/proxy/metrics`.
+Raspuns asteptat:
 
-## LL4: cădere de container
+```text
+ORDER_STATUS|9301|FOUND|demo-socket-123
+```
+
+## LL3 ETag
 
 ```powershell
-docker compose kill order-consumer
-docker compose ps
+$r=Invoke-WebRequest -UseBasicParsing "http://localhost:8080/api/v1/orders"
+$etag=$r.Headers.ETag
+Invoke-WebRequest -UseBasicParsing "http://localhost:8080/api/v1/orders" -Headers @{"If-None-Match"=$etag}
 ```
 
-Politica `restart: on-failure` permite recuperarea consumerului după terminare cu eroare.
+A doua cerere trebuie sa produca 304.
 
-## Metrici
+## LL3 XML
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\load-test.ps1 -Requests 500
+$xml='<CreateOrderRequest><Product>XML Demo</Product><Quantity>1</Quantity></CreateOrderRequest>'
+Invoke-WebRequest -UseBasicParsing -Method Post -Uri "http://localhost:8080/api/v1/orders" -Headers @{"Idempotency-Key"="xml-demo-1";"Accept"="application/xml"} -ContentType "application/xml" -Body $xml
 ```
 
-Se raportează p50, p95 și p99.
+## Benchmark
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\load-test.ps1 -Requests 100
+```
 
 ## Oprire
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\stop.ps1
+docker compose down -v
 ```
-
-## Dovezi
-
-Descrierile complete ale stării inițiale, injectării eșecului, recuperării, stării finale, garanțiilor și limitelor sunt în `docs/evidence/`.
