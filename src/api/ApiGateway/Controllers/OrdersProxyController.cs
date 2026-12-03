@@ -31,7 +31,7 @@ public sealed class OrdersProxyController(ResilientForwarder forwarder,ProxyCach
     {
         var clientId=Request.Headers["X-Client-Id"].FirstOrDefault();
         var accept=Request.Headers["Accept"].FirstOrDefault()??"application/json";
-        var path=Request.Path.Value!.TrimStart('/');
+        var path=(Request.Path.Value!+Request.QueryString.Value).TrimStart('/');
         var key=$"{path}|{accept}";
         var generation=cache.CaptureGeneration();
 
