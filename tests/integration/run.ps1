@@ -35,7 +35,8 @@ $xmlProduct="Xml-$([guid]::NewGuid().ToString('N'))"
 $xml="<CreateOrderRequest><Product>$xmlProduct</Product><Quantity>2</Quantity></CreateOrderRequest>"
 $xmlResp=Invoke-WebRequest -UseBasicParsing -Method Post -Uri "$proxy/api/v1/orders" -Headers @{'Idempotency-Key'="xml-$([guid]::NewGuid().ToString('N'))";'Accept'='application/xml'} -ContentType 'application/xml' -Body $xml
 Assert-True ($xmlResp.StatusCode -in 200,201) 'XML POST should succeed'
-Assert-True ($xmlResp.Headers['Content-Type'] -match 'application/xml') 'XML Accept should return XML'
+$xmlContentType=[string]($xmlResp.Headers['Content-Type'] | Select-Object -First 1)
+Assert-True ($xmlContentType -match 'application/xml') 'XML Accept should return XML'
 
 $notAcceptable=$false
 try{
