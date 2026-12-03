@@ -7,7 +7,7 @@ namespace IntegrationService.Controllers;
 
 [ApiController]
 [Route("api/v1/integration")]
-public sealed class IntegrationController(RabbitPublisher publisher,IHttpClientFactory clients,IntegrationService.Socket.ExternalSocketClient socketClient,ILogger<IntegrationController> logger) : ControllerBase
+public sealed class IntegrationController(CustomBrokerPublisher publisher,IHttpClientFactory clients,IntegrationService.Socket.ExternalSocketClient socketClient,ILogger<IntegrationController> logger) : ControllerBase
 {
     private string CorrelationId => Request.Headers["X-Correlation-Id"].First();
 
@@ -25,8 +25,8 @@ public sealed class IntegrationController(RabbitPublisher publisher,IHttpClientF
             request.Quantity,
             request.SequenceNumber);
 
-        await publisher.PublishAsync(msg,ct);
-        logger.LogInformation("Published {MessageType} {MessageId} correlation {CorrelationId}",msg.MessageType,msg.MessageId,msg.CorrelationId);
+        await publisher.PublishAsync("orders.created",msg,ct);
+        logger.LogInformation("Published {MessageType} {MessageId} to custom broker, correlation {CorrelationId}",msg.MessageType,msg.MessageId,msg.CorrelationId);
         return Accepted(msg);
     }
 
@@ -36,6 +36,11 @@ public sealed class IntegrationController(RabbitPublisher publisher,IHttpClientF
         try
         {
             var response=await socketClient.GetOrderStatusAsync(orderId,CorrelationId,ct);
+            if(response.StartsWith("ERROR|NOT_FOUND",StringComparison.Ordinal))
+                return NotFound(new{error="Order not found",correlationId=CorrelationId});
+            if(response.StartsWith("ERROR|",StringComparison.Ordinal))
+                return StatusCode(502,new{error=response,correlationId=CorrelationId});
+
             return Ok(new
             {
                 transport="tcp-socket",
@@ -56,23 +61,36 @@ public sealed class IntegrationController(RabbitPublisher publisher,IHttpClientF
     }
 
     [HttpPost("remote-order")]
-    public async Task<IActionResult> RemoteOrder(RemoteOrderRequest request,CancellationToken ct)
+    public async Task<IActionResult> RemoteOrder(
+        RemoteOrderRequest request,
+        [FromHeader(Name="Idempotency-Key")] string? idempotencyKey,
+        CancellationToken ct)
     {
-        var key=Guid.NewGuid().ToString("N");
+        if(string.IsNullOrWhiteSpace(idempotencyKey))
+            return BadRequest(new{error="Idempotency-Key header is required.",correlationId=CorrelationId});
+
         var correlation=CorrelationId;
         var url=(Environment.GetEnvironmentVariable("ORDER_API_URL")??"http://localhost:8080").TrimEnd('/')+"/api/v1/orders";
+        var attempts=int.TryParse(Environment.GetEnvironmentVariable("REMOTE_HTTP_RETRIES"),out var configured) ? Math.Max(1,configured) : 3;
+        var totalDeadlineMs=int.TryParse(Request.Headers["X-Request-Deadline-Ms"].FirstOrDefault(),out var incomingDeadline) ? incomingDeadline : 4000;
+        var started=DateTimeOffset.UtcNow;
 
-        for(var attempt=1;attempt<=2;attempt++)
+        for(var attempt=1;attempt<=attempts;attempt++)
         {
+            var elapsed=(int)(DateTimeOffset.UtcNow-started).TotalMilliseconds;
+            var remaining=Math.Max(1,totalDeadlineMs-elapsed);
+            if(remaining<=1) break;
+
             using var linked=CancellationTokenSource.CreateLinkedTokenSource(ct);
-            linked.CancelAfter(TimeSpan.FromSeconds(1));
+            linked.CancelAfter(TimeSpan.FromMilliseconds(Math.Min(1000,remaining)));
             using var msg=new HttpRequestMessage(HttpMethod.Post,url)
             {
                 Content=JsonContent.Create(new CreateOrderRequest(request.Product,request.Quantity))
             };
-            msg.Headers.TryAddWithoutValidation("Idempotency-Key",key);
+            msg.Headers.TryAddWithoutValidation("Idempotency-Key",idempotencyKey);
             msg.Headers.TryAddWithoutValidation("X-Correlation-Id",correlation);
             msg.Headers.TryAddWithoutValidation("X-Client-Id","integration-service");
+            msg.Headers.TryAddWithoutValidation("X-Request-Deadline-Ms",remaining.ToString());
             if(request.SimulateLostResponse && attempt==1)
                 msg.Headers.TryAddWithoutValidation("X-Simulate-Lost-Response","true");
 
@@ -87,12 +105,17 @@ public sealed class IntegrationController(RabbitPublisher publisher,IHttpClientF
                     ContentType=resp.Content.Headers.ContentType?.ToString()??"application/json"
                 };
             }
-            catch(TaskCanceledException) when(!ct.IsCancellationRequested)
+            catch(Exception ex) when((ex is TaskCanceledException && !ct.IsCancellationRequested)||ex is HttpRequestException)
             {
-                logger.LogWarning("Remote result ambiguous for correlation {CorrelationId}, key {Key}; retrying with the same idempotency key",correlation,key);
+                logger.LogWarning(ex,"Remote attempt {Attempt}/{Attempts} failed for correlation {CorrelationId}, key {Key}",attempt,attempts,correlation,idempotencyKey);
+                if(attempt<attempts)
+                {
+                    var delay=100*(1<<(attempt-1))+Random.Shared.Next(0,100);
+                    await Task.Delay(delay,ct);
+                }
             }
         }
 
-        return StatusCode(504,new{error="Deadline exceeded after retry",correlationId=correlation});
+        return StatusCode(504,new{error="Deadline exceeded after bounded retry",correlationId=correlation});
     }
 }
