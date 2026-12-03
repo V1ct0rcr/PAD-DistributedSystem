@@ -290,7 +290,7 @@ sealed class BrokerStore
             Directory.CreateDirectory(Path.GetDirectoryName(_path) ?? ".");
             await File.AppendAllTextAsync(dlqPath,JsonSerializer.Serialize(item)+Environment.NewLine);
             await PersistAsync();
-            BrokerLog.Write("dead_letter","stored",new{item.DeliveryId,item.MessageId,item.SubscriberId,item.Attempt,reason});
+            BrokerLog.Write("dead_letter","stored",new{item.DeliveryId,item.MessageId,item.CorrelationId,item.SubscriberId,item.Attempt,reason});
         }
     }
 
