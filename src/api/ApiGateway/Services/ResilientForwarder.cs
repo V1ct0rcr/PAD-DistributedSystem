@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net;
 
 namespace ApiGateway.Services;
 
@@ -6,93 +7,148 @@ public sealed class ResilientForwarder(
     IHttpClientFactory clients,
     RoundRobinLoadBalancer loadBalancer,
     CircuitBreakerRegistry circuits,
+    BackendHealthRegistry health,
     LatencyMetrics metrics,
     ILogger<ResilientForwarder> logger)
 {
-    private readonly SemaphoreSlim _concurrency = new(20,20);
+    private readonly SemaphoreSlim _concurrency=new(20,20);
+    private readonly TimeSpan _totalDeadline=TimeSpan.FromMilliseconds(
+        int.TryParse(Environment.GetEnvironmentVariable("PROXY_DEADLINE_MS"),out var totalMs)?Math.Max(200,totalMs):2000);
+    private readonly TimeSpan _attemptTimeout=TimeSpan.FromMilliseconds(
+        int.TryParse(Environment.GetEnvironmentVariable("PROXY_ATTEMPT_TIMEOUT_MS"),out var attemptMs)?Math.Max(100,attemptMs):750);
+    private readonly int _attemptsPerBackend=
+        int.TryParse(Environment.GetEnvironmentVariable("PROXY_RETRIES_PER_BACKEND"),out var attempts)?Math.Clamp(attempts,1,3):2;
 
     public async Task<(HttpResponseMessage Response,string Backend)> SendAsync(
         HttpMethod method,
         string relativePath,
         HttpContent? content,
         string? accept,
-        string clientId,
+        string? clientId,
         ClientAffinityRegistry affinity,
         CancellationToken cancellationToken,
-        IReadOnlyDictionary<string,string>? extraHeaders = null)
+        IReadOnlyDictionary<string,string>? extraHeaders=null)
     {
         await _concurrency.WaitAsync(cancellationToken);
         var sw=Stopwatch.StartNew();
-        var correlationId=extraHeaders is not null
-            && extraHeaders.TryGetValue("X-Correlation-Id",out var supplied)
-            && !string.IsNullOrWhiteSpace(supplied)
-                ? supplied
-                : Guid.NewGuid().ToString("N");
+        byte[]? body=null;
+        Dictionary<string,IEnumerable<string>>? contentHeaders=null;
+        if(content is not null)
+        {
+            body=await content.ReadAsByteArrayAsync(cancellationToken);
+            contentHeaders=content.Headers.ToDictionary(x=>x.Key,x=>x.Value);
+        }
+
+        var correlationId=extraHeaders is not null&&extraHeaders.TryGetValue("X-Correlation-Id",out var supplied)&&!string.IsNullOrWhiteSpace(supplied)
+            ? supplied : Guid.NewGuid().ToString("N");
+
+        using var total=CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        total.CancelAfter(_totalDeadline);
 
         try
         {
-            var preferred=affinity.GetOrAssign(clientId,loadBalancer.Next);
-            var candidates=new[]{preferred}.Concat(loadBalancer.Servers.Where(x=>x!=preferred)).Distinct().ToArray();
+            var available=loadBalancer.Servers.Where(health.IsHealthy).ToArray();
+            if(available.Length==0) available=loadBalancer.Servers.ToArray();
+            if(available.Length==0) throw new HttpRequestException("No backends configured.");
+
+            string PickRoundRobin()
+            {
+                for(var i=0;i<loadBalancer.Servers.Count;i++)
+                {
+                    var candidate=loadBalancer.Next();
+                    if(available.Contains(candidate)) return candidate;
+                }
+                return available[0];
+            }
+
+            var preferred=string.IsNullOrWhiteSpace(clientId)
+                ? PickRoundRobin()
+                : affinity.GetOrAssign(clientId,PickRoundRobin);
+
+            var candidates=new[]{preferred}.Concat(available.Where(x=>x!=preferred)).Distinct().ToArray();
             Exception? last=null;
 
             foreach(var backend in candidates)
             {
-                if(!circuits.CanExecute(backend)) continue;
+                if(total.IsCancellationRequested) break;
+                if(!health.IsHealthy(backend)||!circuits.CanExecute(backend)) continue;
 
-                for(var attempt=1;attempt<=3;attempt++)
+                var backendFailed=false;
+
+                for(var attempt=1;attempt<=_attemptsPerBackend;attempt++)
                 {
+                    if(total.IsCancellationRequested) break;
                     try
                     {
-                        using var linked=CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                        linked.CancelAfter(TimeSpan.FromSeconds(2));
+                        var remaining=_totalDeadline-sw.Elapsed;
+                        if(remaining<=TimeSpan.Zero) throw new TimeoutException("Gateway total deadline exceeded.");
+
+                        using var linked=CancellationTokenSource.CreateLinkedTokenSource(total.Token);
+                        linked.CancelAfter(remaining<_attemptTimeout?remaining:_attemptTimeout);
                         using var req=new HttpRequestMessage(method,$"{backend.TrimEnd('/')}/{relativePath.TrimStart('/')}");
 
-                        if(content is not null)
+                        if(body is not null)
                         {
-                            var body=await content.ReadAsByteArrayAsync(cancellationToken);
                             req.Content=new ByteArrayContent(body);
-                            foreach(var h in content.Headers)
-                                req.Content.Headers.TryAddWithoutValidation(h.Key,h.Value);
+                            if(contentHeaders is not null)
+                                foreach(var h in contentHeaders)
+                                    req.Content.Headers.TryAddWithoutValidation(h.Key,h.Value);
                         }
 
                         if(!string.IsNullOrWhiteSpace(accept))
                             req.Headers.TryAddWithoutValidation("Accept",accept);
-
                         req.Headers.TryAddWithoutValidation("X-Correlation-Id",correlationId);
+                        req.Headers.TryAddWithoutValidation("X-Request-Deadline-Ms",Math.Max(1,(int)remaining.TotalMilliseconds).ToString());
 
                         if(extraHeaders is not null)
                             foreach(var h in extraHeaders)
-                                if(!h.Key.Equals("X-Correlation-Id",StringComparison.OrdinalIgnoreCase))
+                                if(!h.Key.Equals("X-Correlation-Id",StringComparison.OrdinalIgnoreCase)
+                                   &&!h.Key.Equals("X-Request-Deadline-Ms",StringComparison.OrdinalIgnoreCase))
                                     req.Headers.TryAddWithoutValidation(h.Key,h.Value);
 
                         var resp=await clients.CreateClient("backend")
                             .SendAsync(req,HttpCompletionOption.ResponseHeadersRead,linked.Token);
 
-                        if((int)resp.StatusCode>=500)
-                            throw new HttpRequestException($"Backend returned {(int)resp.StatusCode}");
-
-                        circuits.Success(backend);
-                        return (resp,backend);
-                    }
-                    catch(Exception ex) when(ex is HttpRequestException or TaskCanceledException)
-                    {
-                        last=ex;
-                        circuits.Failure(backend);
-                        logger.LogWarning(ex,
-                            "Backend {Backend} attempt {Attempt} failed for correlation {CorrelationId}",
-                            backend,attempt,correlationId);
-
-                        if(attempt<3)
+                        if(IsTransient(resp.StatusCode))
                         {
-                            var baseMs=100*(1<<(attempt-1));
-                            var jitter=Random.Shared.Next(0,100);
-                            await Task.Delay(baseMs+jitter,cancellationToken);
+                            last=new HttpRequestException($"Transient backend status {(int)resp.StatusCode}");
+                            resp.Dispose();
+                            backendFailed=true;
+                        }
+                        else
+                        {
+                            circuits.Success(backend);
+                            return (resp,backend);
                         }
                     }
+                    catch(OperationCanceledException ex) when(!cancellationToken.IsCancellationRequested)
+                    {
+                        last=ex;
+                        backendFailed=true;
+                    }
+                    catch(HttpRequestException ex)
+                    {
+                        last=ex;
+                        backendFailed=true;
+                    }
+
+                    logger.LogWarning(last,
+                        "Backend {Backend} attempt {Attempt}/{Attempts} failed for correlation {CorrelationId}",
+                        backend,attempt,_attemptsPerBackend,correlationId);
+
+                    if(attempt<_attemptsPerBackend&&!total.IsCancellationRequested)
+                    {
+                        var delay=50*(1<<(attempt-1))+Random.Shared.Next(0,50);
+                        await Task.Delay(delay,total.Token);
+                    }
                 }
+
+                if(backendFailed) circuits.Failure(backend);
             }
 
-            throw new HttpRequestException("All backends are unavailable.",last);
+            if(total.IsCancellationRequested&&!cancellationToken.IsCancellationRequested)
+                throw new TimeoutException("Gateway total deadline exceeded.",last);
+            throw new HttpRequestException("All healthy backends are unavailable.",last);
         }
         finally
         {
@@ -101,4 +157,7 @@ public sealed class ResilientForwarder(
             _concurrency.Release();
         }
     }
+
+    private static bool IsTransient(HttpStatusCode code) =>
+        code is HttpStatusCode.RequestTimeout or HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout;
 }
