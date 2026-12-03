@@ -6,12 +6,11 @@ var builder=WebApplication.CreateBuilder(args);
 builder.Logging.ClearProviders();
 builder.Logging.AddJsonConsole();
 builder.Services.AddControllers();
-builder.Services.AddSingleton<RabbitPublisher>();
+builder.Services.AddSingleton<CustomBrokerPublisher>();
 builder.Services.AddSingleton<IntegrationService.Socket.ExternalSocketClient>();
 builder.Services.AddHttpClient("orders");
 builder.Services.AddHealthChecks()
-    .AddCheck<RabbitMqReadinessHealthCheck>("rabbitmq",tags:["ready"])
-    .AddCheck<SocketReadinessHealthCheck>("socket-external-service",tags:["ready"]);
+    .AddCheck<CustomBrokerReadinessHealthCheck>("custom-broker",tags:["ready"]);
 
 var app=builder.Build();
 
