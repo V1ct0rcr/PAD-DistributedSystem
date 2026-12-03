@@ -4,5 +4,9 @@
     <ProjectReference Include="../../../contracts/Contracts/Contracts.csproj" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="8.0.11" />
     <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" Version="8.0.11" />
+    <PackageReference Include="Grpc.AspNetCore" Version="2.67.0" />
+    <PackageReference Include="Grpc.Tools" Version="2.67.0" PrivateAssets="All" />
+    <PackageReference Include="Google.Protobuf" Version="3.29.1" />
+    <Protobuf Include="../../../contracts/protos/order.proto" GrpcServices="Server" />
   </ItemGroup>
 </Project>
