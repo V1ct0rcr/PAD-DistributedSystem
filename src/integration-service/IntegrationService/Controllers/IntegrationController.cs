@@ -98,15 +98,15 @@ public sealed class IntegrationController(
                 correlationId=CorrelationId
             });
         }
-        catch(RpcException ex) when(ex.StatusCode==StatusCode.DeadlineExceeded)
+        catch(RpcException ex) when(ex.StatusCode==Grpc.Core.StatusCode.DeadlineExceeded)
         {
             return StatusCode(504,new{error="gRPC deadline exceeded",correlationId=CorrelationId});
         }
-        catch(RpcException ex) when(ex.StatusCode==StatusCode.Unavailable)
+        catch(RpcException ex) when(ex.StatusCode==Grpc.Core.StatusCode.Unavailable)
         {
             return StatusCode(503,new{error="gRPC service unavailable",correlationId=CorrelationId});
         }
-        catch(RpcException ex) when(ex.StatusCode==StatusCode.AlreadyExists)
+        catch(RpcException ex) when(ex.StatusCode==Grpc.Core.StatusCode.AlreadyExists)
         {
             return Conflict(new{error=ex.Status.Detail,correlationId=CorrelationId});
         }
