@@ -1,25 +1,30 @@
-# LL2 - Dovada scenariului de eșec
+# LL2 - Dovada scenariilor de esec
 
-## Starea inițială
-IntegrationService, API Gateway, OrderService și PostgreSQL sunt disponibile.
+## Raspuns pierdut + retry idempotent
+`remote-order` este apelat cu `simulateLostResponse=true` si cu `Idempotency-Key` furnizat de client. OrderService face commit, iar raspunsul initial este intarziat.
 
-## Injectarea eșecului
-`remote-order` este apelat cu `simulateLostResponse=true`. OrderService face commit, apoi întârzie răspunsul până după deadline.
+IntegrationService trateaza timeout-ul si `HttpRequestException`, foloseste aceeasi cheie la retry si aplica backoff cu jitter. Rezultatul final este o singura comanda logica.
 
-Comandă:
-`powershell -ExecutionPolicy Bypass -File .\scripts\failure-tests.ps1 -Scenario lost-response`
+## Cereri concurente cu aceeasi cheie
+Mai multe cereri sunt trimise simultan cu aceeasi `Idempotency-Key`. Cheia primara din `idempotency_records` arbitreaza cursa. Cererea care pierde cursa citeste rezultatul salvat si nu returneaza 500.
 
-## Comportament observat
-Prima încercare expiră, iar rezultatul remote devine ambiguu pentru apelant.
+Acest scenariu este automatizat in:
 
-## Recuperare
-IntegrationService repetă cererea cu aceeași `Idempotency-Key` și același correlation ID. OrderService găsește rezultatul deja persistat și îl returnează fără un al doilea efect.
+```text
+tests/system/SystemTests/DistributedSystemTests.cs
+```
 
-## Starea finală
-Există o singură comandă pentru solicitarea logică, iar apelantul primește rezultatul.
+## gRPC
+`IntegrationService` foloseste contractul `contracts/protos/order.proto`, deadline explicit si mapeaza:
+- DEADLINE_EXCEEDED -> HTTP 504;
+- UNAVAILABLE -> HTTP 503;
+- ALREADY_EXISTS -> HTTP 409.
 
-## Garanție
-Retry limitat cu idempotency pentru operația de creare.
+## Serviciul TCP indisponibil
+Se opreste `external-socket-service`. Endpoint-ul TCP returneaza 503, dar `IntegrationService /ready` ramane 200 deoarece socket-ul este o dependenta degradata, nu o conditie pentru publicarea LL1.
+
+## Garantie
+Retry limitat, deadline propagat si idempotenta pentru operatiile protejate prin cheie.
 
 ## Limite
-Garanția se aplică doar operațiilor care implementează explicit cheia de idempotency.
+Idempotenta este garantata numai pentru operatiile care folosesc explicit `Idempotency-Key`.
