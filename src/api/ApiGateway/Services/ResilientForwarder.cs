@@ -42,8 +42,20 @@ public sealed class ResilientForwarder(
         var correlationId=extraHeaders is not null&&extraHeaders.TryGetValue("X-Correlation-Id",out var supplied)&&!string.IsNullOrWhiteSpace(supplied)
             ? supplied : Guid.NewGuid().ToString("N");
 
+        var effectiveDeadline=_totalDeadline;
+        if(extraHeaders is not null
+           && extraHeaders.TryGetValue("X-Request-Deadline-Ms",out var callerBudgetRaw)
+           && int.TryParse(callerBudgetRaw,out var callerBudgetMs))
+        {
+            // Keep the gateway budget below the caller budget so the caller still has
+            // time to receive and handle our response.
+            var downstreamBudget=TimeSpan.FromMilliseconds(Math.Max(100,callerBudgetMs-100));
+            if(downstreamBudget<effectiveDeadline)
+                effectiveDeadline=downstreamBudget;
+        }
+
         using var total=CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        total.CancelAfter(_totalDeadline);
+        total.CancelAfter(effectiveDeadline);
 
         try
         {
@@ -80,7 +92,7 @@ public sealed class ResilientForwarder(
                     if(total.IsCancellationRequested) break;
                     try
                     {
-                        var remaining=_totalDeadline-sw.Elapsed;
+                        var remaining=effectiveDeadline-sw.Elapsed;
                         if(remaining<=TimeSpan.Zero) throw new TimeoutException("Gateway total deadline exceeded.");
 
                         using var linked=CancellationTokenSource.CreateLinkedTokenSource(total.Token);
