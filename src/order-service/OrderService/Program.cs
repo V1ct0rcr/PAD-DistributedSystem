@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.EntityFrameworkCore;
 using OrderService.Data;
 using OrderService.Grpc;
+using OrderService.Messaging;
 
 var builder=WebApplication.CreateBuilder(args);
 builder.Logging.ClearProviders();
@@ -21,6 +22,7 @@ var connectionString=builder.Configuration.GetConnectionString("Postgres")
 builder.Services.AddControllers(options=>options.ReturnHttpNotAcceptable=true)
     .AddXmlSerializerFormatters();
 builder.Services.AddGrpc();
+builder.Services.AddSingleton<CustomBrokerPublisher>();
 builder.Services.AddDbContext<OrderDbContext>(o=>o.UseNpgsql(connectionString));
 builder.Services.AddHealthChecks()
     .AddDbContextCheck<OrderDbContext>(tags:["ready"]);
