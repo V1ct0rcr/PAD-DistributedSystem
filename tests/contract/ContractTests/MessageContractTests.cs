@@ -31,6 +31,13 @@ public sealed class MessageContractTests
     }
 
     [Fact]
+    public void HttpRequestContractsDefaultToSchemaVersionOne()
+    {
+        Assert.Equal("1.0",new CreateOrderRequest("p",1).SchemaVersion);
+        Assert.Equal("1.0",new UpdateOrderRequest("p",1).SchemaVersion);
+    }
+
+    [Fact]
     public void NewOptionalJsonFieldsDoNotBreakDeserialization()
     {
         const string json="""
