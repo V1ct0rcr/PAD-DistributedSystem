@@ -6,7 +6,7 @@ namespace OrderService.Messaging;
 
 public sealed class CustomBrokerPublisher(IConfiguration configuration,ILogger<CustomBrokerPublisher> logger)
 {
-    private readonly string _host=configuration["BROKER_HOST"]??"custom-broker";
+    private readonly string _host=configuration["BROKER_HOST"]??"localhost";
     private readonly int _port=int.TryParse(configuration["BROKER_PORT"],out var p)?p:9100;
 
     public async Task PublishOrderCreatedAsync(
