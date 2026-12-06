@@ -7,13 +7,15 @@ flowchart LR
     G --> O2[OrderService 2 HTTP :8080]
     O1 --> DB[(PostgreSQL)]
     O2 --> DB
+    O1 -->|OrderCreated after commit| B[CustomBroker]
+    O2 -->|OrderCreated after commit| B
 
     I[IntegrationService :7000] -->|HTTP| G
     I -->|gRPC HTTP/2 :8081| O1
     I -->|TCP :9000| S[ExternalSocketService]
     S -->|HTTP lookup| G
 
-    I -->|PUBLISH TCP :9100| B[CustomBroker]
+    I -->|direct LL1 demo PUBLISH TCP :9100| B
     B -->|orders.created| OC[OrderConsumer]
     B -->|orders.created| NC[NotificationConsumer]
     OC --> DB
