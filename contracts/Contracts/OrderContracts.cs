@@ -28,6 +28,7 @@ public sealed class CreateOrderRequest
     public CreateOrderRequest(string product,int quantity){Product=product;Quantity=quantity;}
     public string Product { get; set; }=string.Empty;
     public int Quantity { get; set; }
+    public string SchemaVersion { get; set; }="1.0";
 }
 
 public sealed class UpdateOrderRequest
@@ -36,6 +37,7 @@ public sealed class UpdateOrderRequest
     public UpdateOrderRequest(string product,int quantity){Product=product;Quantity=quantity;}
     public string Product { get; set; }=string.Empty;
     public int Quantity { get; set; }
+    public string SchemaVersion { get; set; }="1.0";
 }
 
 public sealed class OrderResponse
