@@ -30,14 +30,22 @@ services:
     build: { context: ., dockerfile: deployment/OrderService.Dockerfile }
     environment:
       POSTGRES_CONNECTION: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
-    depends_on: { postgres: { condition: service_healthy } }
+      BROKER_HOST: custom-broker
+      BROKER_PORT: 9100
+    depends_on:
+      postgres: { condition: service_healthy }
+      custom-broker: { condition: service_started }
     healthcheck: { test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health || exit 1"], interval: 10s, timeout: 3s, retries: 10 }
 
   order-service-2:
     build: { context: ., dockerfile: deployment/OrderService.Dockerfile }
     environment:
       POSTGRES_CONNECTION: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
-    depends_on: { postgres: { condition: service_healthy } }
+      BROKER_HOST: custom-broker
+      BROKER_PORT: 9100
+    depends_on:
+      postgres: { condition: service_healthy }
+      custom-broker: { condition: service_started }
     healthcheck: { test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health || exit 1"], interval: 10s, timeout: 3s, retries: 10 }
 
   api:
