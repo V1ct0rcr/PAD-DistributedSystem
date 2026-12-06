@@ -20,7 +20,7 @@ OrderConsumer  NotificationConsumer
  PostgreSQL
 ```
 
-`CustomBroker` este implementat in proiect, nu delegat catre RabbitMQ. El foloseste:
+`CustomBroker` este implementat in proiect, nu delegat catre RabbitMQ. Fluxul normal este `Client -> API Gateway -> OrderService -> PostgreSQL -> CustomBroker -> doi consumatori`. Endpoint-ul `IntegrationService /publish` ramane doar ca scenariu didactic direct pentru LL1. Brokerul foloseste:
 - TCP si protocol JSON-lines v1;
 - `PUBLISH`, `PUBACK`, `SUBSCRIBE`, `SUBACK`, `MESSAGE`, `ACK`, `NACK`;
 - rutare pe topicul `orders.created`;
