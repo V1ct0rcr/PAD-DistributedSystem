@@ -17,6 +17,11 @@ Rutarea se face pe topicul `orders.created`, cu abonatii `order-consumer` si `no
 - UDP: overhead mai mic, dar fara ordonare si confirmare de conexiune.
 - Exactly-once: respins; sistemul declara at-least-once plus efect idempotent.
 
+## Garantie de livrare
+Sistemul declara **at-least-once**: o livrare poate fi repetata daca ACK-ul nu ajunge la broker, iar efectele duplicate sunt controlate prin deduplicare dupa `messageId`.
+
+Nu folosim **at-most-once**, deoarece aceasta ar elimina redelivery-ul dupa pierderea ACK-ului sau caderea consumatorului si ar accepta posibilitatea pierderii mesajului. Pentru scenariul laboratorului, recuperarea dupa crash este mai importanta decat evitarea completa a duplicatelor la nivel de transport.
+
 ## Consecinte
 Brokerul propriu demonstreaza explicit protocolul, concurenta, topic routing, retry/backoff, DLQ si recovery.
 
