@@ -8,7 +8,7 @@ API Gateway foloseste:
 - Round-Robin pentru cererile fara `X-Client-Id`;
 - affinity limitata doar pentru clientii care furnizeaza explicit `X-Client-Id`;
 - health probing activ la 1 secunda;
-- deadline total implicit 2 s;
+- deadline total maxim implicit 2 s, redus automat daca apelantul trimite un buget mai mic;
 - maximum 2 incercari pe backend, fiecare cu timeout 750 ms;
 - backoff cu jitter;
 - circuit breaker cu starile Closed, Open si HalfOpen;
