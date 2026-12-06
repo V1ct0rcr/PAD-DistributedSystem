@@ -28,13 +28,3 @@ jobs:
               git push origin "$tag"
             fi
           done
-
-          FINAL_SHA="5dc1da75307c5436934af8ff6d31e912b4c55a53"
-          for tag in lab1-v1.2 lab2-v1.3 lab3-v1.2 lab4-v1.3; do
-            if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
-              echo "$tag already exists; leaving it unchanged."
-            else
-              git tag -a "$tag" "$FINAL_SHA" -m "$tag - final audited PAD submission"
-              git push origin "$tag"
-            fi
-          done
