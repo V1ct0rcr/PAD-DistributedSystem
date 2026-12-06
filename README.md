@@ -187,7 +187,7 @@ Mesajul asincron contine:
 - `occurredAt` UTC;
 - payload.
 
-Contractele HTTP si broker sunt in `contracts/Contracts/`. Contractul gRPC este in `contracts/protos/order.proto`.
+Contractele HTTP si broker sunt in `contracts/Contracts/`. Contractul gRPC este in `contracts/protos/order.proto`. Contractele curente folosesc versiunea `1.0`; campurile optionale aditive sunt considerate compatibile, iar o schimbare incompatibila necesita o versiune noua de schema/contract.
 
 ## Garante si limite
 
