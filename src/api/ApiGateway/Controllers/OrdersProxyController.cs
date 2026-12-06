@@ -38,9 +38,24 @@ public sealed class OrdersProxyController(ResilientForwarder forwarder,ProxyCach
         if(cache.TryGet(key,out var hit)&&hit is not null)
         {
             ApplyCachedHeaders(hit);
-            if(!string.IsNullOrWhiteSpace(hit.ETag)
-               && Request.Headers.IfNoneMatch.ToString().Split(',').Select(x=>x.Trim()).Contains(hit.ETag))
-                return StatusCode(StatusCodes.Status304NotModified);
+
+            var ifNoneMatch=Request.Headers.IfNoneMatch.ToString();
+            if(!string.IsNullOrWhiteSpace(ifNoneMatch))
+            {
+                if(!string.IsNullOrWhiteSpace(hit.ETag)
+                   && ifNoneMatch.Split(',').Select(x=>x.Trim()).Contains(hit.ETag))
+                    return StatusCode(StatusCodes.Status304NotModified);
+            }
+            else
+            {
+                var ifModifiedSince=Request.Headers.IfModifiedSince.ToString();
+                if(!string.IsNullOrWhiteSpace(ifModifiedSince)
+                   && !string.IsNullOrWhiteSpace(hit.LastModified)
+                   && DateTimeOffset.TryParse(ifModifiedSince,out var since)
+                   && DateTimeOffset.TryParse(hit.LastModified,out var cachedLastModified)
+                   && cachedLastModified.ToUniversalTime()<=since.ToUniversalTime().AddSeconds(1))
+                    return StatusCode(StatusCodes.Status304NotModified);
+            }
 
             Response.Headers["X-Cache"]="HIT";
             return Content(hit.Body,hit.ContentType);
