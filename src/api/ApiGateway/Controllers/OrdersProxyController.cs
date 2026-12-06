@@ -69,7 +69,9 @@ public sealed class OrdersProxyController(ResilientForwarder forwarder,ProxyCach
             var body=await resp.Content.ReadAsStringAsync(cancellationToken);
             var type=resp.Content.Headers.ContentType?.ToString()??"application/json";
             var etag=resp.Headers.ETag?.ToString();
-            var lastModified=resp.Content.Headers.LastModified?.ToString();
+            var lastModified=resp.Content.Headers.LastModified.HasValue
+                ? resp.Content.Headers.LastModified.Value.UtcDateTime.ToString("R")
+                : null;
             if(string.IsNullOrWhiteSpace(lastModified) && resp.Headers.TryGetValues("Last-Modified",out var lm))
                 lastModified=lm.FirstOrDefault();
 
