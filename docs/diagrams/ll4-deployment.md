@@ -7,11 +7,13 @@ flowchart LR
     Gateway --> OS2[OrderService 2 HTTP :8080 / gRPC :8081]
     OS1 --> PG[(PostgreSQL :5432 internal)]
     OS2 --> PG
+    OS1 -->|OrderCreated| Broker[CustomBroker]
+    OS2 -->|OrderCreated| Broker
 
     Integration[IntegrationService :7000] --> Gateway
     Integration -->|gRPC| OS1
     Integration -->|TCP :9000| Socket[ExternalSocketService]
-    Integration -->|TCP :9100| Broker[CustomBroker]
+    Integration -->|direct LL1 demo TCP :9100| Broker
 
     Broker --> OC[OrderConsumer]
     Broker --> NC[NotificationConsumer]
