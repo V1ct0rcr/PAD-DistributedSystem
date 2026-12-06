@@ -66,6 +66,25 @@ try{
 }
 Assert-True $notAcceptable 'Unsupported Accept must return 406'
 
+Write-Host 'Integration: full flow Gateway -> OrderService -> DB -> Broker -> two consumers'
+$flowCorrelation=[guid]::NewGuid().ToString('N')
+$flowKey="flow-$([guid]::NewGuid().ToString('N'))"
+$flowProduct="Flow-$([guid]::NewGuid().ToString('N'))"
+$flowResponse=Invoke-RestMethod -Method Post -Uri "$proxy/api/v1/orders" -Headers @{'X-Correlation-Id'=$flowCorrelation;'Idempotency-Key'=$flowKey} -ContentType 'application/json' -Body (@{product=$flowProduct;quantity=1}|ConvertTo-Json)
+Assert-True ($flowResponse.id -gt 0) 'Gateway flow must create an order'
+
+$flowObserved=$false
+for($i=0;$i -lt 20;$i++){
+    $orderLogs=(docker compose logs --since 20s order-consumer | Out-String)
+    $notificationLogs=(docker compose logs --since 20s notification-consumer | Out-String)
+    if($orderLogs.Contains($flowCorrelation) -and $notificationLogs.Contains($flowCorrelation)){
+        $flowObserved=$true
+        break
+    }
+    Start-Sleep -Milliseconds 300
+}
+Assert-True $flowObserved 'Normal POST must continue from DB to broker and both consumers with the same correlation ID'
+
 Write-Host 'Integration: custom broker -> consumers -> database -> API'
 $orderId=9200 + (Get-Random -Minimum 1 -Maximum 500)
 $body=@{orderId=$orderId;product="Integration-$orderId";quantity=1;sequenceNumber=1} | ConvertTo-Json
