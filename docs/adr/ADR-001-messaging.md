@@ -8,7 +8,7 @@ Implementam `CustomBroker` peste TCP. Protocolul este JSON-lines v1. Producerul 
 
 TCP a fost ales in locul UDP deoarece fluxul necesita conexiune, livrare ordonata si confirmari explicite. Brokerul trateaza conexiunile concurent, pastreaza starea in colectii thread-safe si o persista atomic in `/data/broker-state.json`. Inainte de inlocuirea starii, versiunea precedenta este salvata ca `.bak`; la pornire se incearca fisierul principal, apoi backup-ul. Astfel, abonamentele si livrarile neconfirmate pot fi recuperate inclusiv dupa coruperea fisierului principal.
 
-Rutarea se face pe topicul `orders.created`, cu abonatii `order-consumer` si `notification-consumer`. Fiecare livrare are maximum 3 incercari. Dupa NACK sau deconectare se aplica backoff exponential cu jitter. Dupa limita de retry, mesajul este scris in DLQ persistent.
+Rutarea se face pe topicul `orders.created`, cu abonatii `order-consumer` si `notification-consumer`. In fluxul normal, `OrderService` publica `OrderCreated` dupa commit-ul in PostgreSQL; `IntegrationService /publish` ramane un producer didactic separat pentru testele LL1. Fiecare livrare are maximum 3 incercari. Dupa NACK sau deconectare se aplica backoff exponential cu jitter. Dupa limita de retry, mesajul este scris in DLQ persistent.
 
 `OrderConsumer` salveaza efectul local si `processed_messages` in aceeasi tranzactie PostgreSQL. Daca procesul cade dupa commit si inainte de ACK, brokerul redelivreaza mesajul, iar deduplicarea previne repetarea efectului.
 
