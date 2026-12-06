@@ -30,6 +30,26 @@ try{
 }
 Assert-True $notModified 'Matching If-None-Match must produce 304'
 
+Write-Host 'Integration: If-Modified-Since / 304'
+$lastModified=[string]($response.Headers['Last-Modified'] | Select-Object -First 1)
+Assert-True (-not [string]::IsNullOrWhiteSpace($lastModified)) 'GET must return Last-Modified'
+$notModifiedSince=$false
+try{
+    Invoke-WebRequest -UseBasicParsing -Uri "$proxy/api/v1/orders" -Headers @{'If-Modified-Since'=$lastModified} -ErrorAction Stop | Out-Null
+}catch{
+    if($_.Exception.Response.StatusCode.value__ -eq 304){$notModifiedSince=$true}
+}
+Assert-True $notModifiedSince 'Matching If-Modified-Since must produce 304'
+
+Write-Host 'Integration: round-robin without X-Client-Id'
+$rr1=Invoke-WebRequest -UseBasicParsing -Uri "$proxy/api/v1/orders?rr=$([guid]::NewGuid().ToString('N'))"
+$rr2=Invoke-WebRequest -UseBasicParsing -Uri "$proxy/api/v1/orders?rr=$([guid]::NewGuid().ToString('N'))"
+$served1=[string]($rr1.Headers['X-Served-By'] | Select-Object -First 1)
+$served2=[string]($rr2.Headers['X-Served-By'] | Select-Object -First 1)
+Assert-True (-not [string]::IsNullOrWhiteSpace($served1)) 'First round-robin request must expose X-Served-By'
+Assert-True (-not [string]::IsNullOrWhiteSpace($served2)) 'Second round-robin request must expose X-Served-By'
+Assert-True ($served1 -ne $served2) 'Requests without X-Client-Id must be distributed across replicas'
+
 Write-Host 'Integration: XML through proxy'
 $xmlProduct="Xml-$([guid]::NewGuid().ToString('N'))"
 $xml="<CreateOrderRequest><Product>$xmlProduct</Product><Quantity>2</Quantity></CreateOrderRequest>"
@@ -58,6 +78,23 @@ for($i=0;$i -lt 20;$i++){
 }
 Assert-True ($null -ne $found) 'Published order should become observable through the API'
 Assert-True ($found.id -eq $orderId) 'Observed order ID should match the message'
+
+Write-Host 'Integration: cache invalidation after PUT'
+$cachedBefore=Invoke-WebRequest -UseBasicParsing -Uri "$proxy/api/v1/orders/$orderId"
+$cachedAgain=Invoke-WebRequest -UseBasicParsing -Uri "$proxy/api/v1/orders/$orderId"
+$cacheHit=[string]($cachedAgain.Headers['X-Cache'] | Select-Object -First 1)
+Assert-True ($cacheHit -eq 'HIT') 'Second GET should be served from cache before invalidation'
+
+$newProduct="Updated-$orderId"
+$putBody=@{product=$newProduct;quantity=2}|ConvertTo-Json
+$put=Invoke-WebRequest -UseBasicParsing -Method Put -Uri "$proxy/api/v1/orders/$orderId" -ContentType 'application/json' -Body $putBody
+Assert-True ($put.StatusCode -eq 200) 'PUT should succeed'
+
+$afterPut=Invoke-WebRequest -UseBasicParsing -Uri "$proxy/api/v1/orders/$orderId"
+$afterCache=[string]($afterPut.Headers['X-Cache'] | Select-Object -First 1)
+$afterObject=$afterPut.Content | ConvertFrom-Json
+Assert-True ($afterCache -eq 'MISS') 'GET after PUT must miss the invalidated cache'
+Assert-True ($afterObject.product -eq $newProduct) 'GET after PUT must return the updated value'
 
 Write-Host 'Integration: TCP socket consults a real order'
 $socketCorrelation=[guid]::NewGuid().ToString('N')
