@@ -7,12 +7,13 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using OrderService.Data;
 using OrderService.Models;
+using OrderService.Messaging;
 
 namespace OrderService.Controllers;
 
 [ApiController]
 [Route("api/v1/orders")]
-public sealed class OrdersController(OrderDbContext db, ILogger<OrdersController> logger) : ControllerBase
+public sealed class OrdersController(OrderDbContext db, CustomBrokerPublisher broker, ILogger<OrdersController> logger) : ControllerBase
 {
     [HttpGet]
     [Produces("application/json","application/xml")]
@@ -62,7 +63,7 @@ public sealed class OrdersController(OrderDbContext db, ILogger<OrdersController
 
         var existing=await db.IdempotencyRecords.AsNoTracking()
             .FirstOrDefaultAsync(x=>x.Key==idempotencyKey,cancellationToken);
-        if(existing is not null) return Replay(existing,request);
+        if(existing is not null) return await ReplayAsync(existing,request,correlationId,cancellationToken);
 
         await using var tx=await db.Database.BeginTransactionAsync(cancellationToken);
         try
@@ -84,6 +85,9 @@ public sealed class OrdersController(OrderDbContext db, ILogger<OrdersController
 
             logger.LogInformation("Order {OrderId} committed for idempotency key {IdempotencyKey}",order.Id,idempotencyKey);
 
+            if(!await TryPublishAsync(response,correlationId,cancellationToken))
+                return StatusCode(503,new{error="Order committed, but broker is temporarily unavailable.",correlationId});
+
             if(simulateLostResponse)
             {
                 logger.LogWarning("Simulating lost response after commit for order {OrderId}",order.Id);
@@ -99,7 +103,7 @@ public sealed class OrdersController(OrderDbContext db, ILogger<OrdersController
             db.ChangeTracker.Clear();
             var winner=await db.IdempotencyRecords.AsNoTracking()
                 .FirstAsync(x=>x.Key==idempotencyKey,cancellationToken);
-            return Replay(winner,request);
+            return await ReplayAsync(winner,request,correlationId,cancellationToken);
         }
     }
 
@@ -117,14 +121,49 @@ public sealed class OrdersController(OrderDbContext db, ILogger<OrdersController
         return Ok(ToResponse(order));
     }
 
-    private ActionResult<OrderResponse> Replay(IdempotencyRecord existing,CreateOrderRequest request)
+    private async Task<ActionResult<OrderResponse>> ReplayAsync(
+        IdempotencyRecord existing,
+        CreateOrderRequest request,
+        string correlationId,
+        CancellationToken cancellationToken)
     {
         var saved=JsonSerializer.Deserialize<OrderResponse>(existing.ResponseJson);
         if(saved is null) return StatusCode(500,"Stored idempotency response is invalid.");
         if(!string.Equals(saved.Product,request.Product,StringComparison.Ordinal)||saved.Quantity!=request.Quantity)
             return Conflict(new{error="Idempotency-Key is already associated with a different request."});
+
+        // Re-publish the deterministic event on a replay. If the first response was
+        // lost after DB commit but before broker publish, the same client retry can
+        // restore the DB -> broker part of the flow. Consumers deduplicate by messageId.
+        if(!await TryPublishAsync(saved,correlationId,cancellationToken))
+            return StatusCode(503,new{error="Order exists, but broker is temporarily unavailable.",correlationId});
+
         Response.Headers["X-Idempotent-Replay"]="true";
         return Ok(saved);
+    }
+
+    private async Task<bool> TryPublishAsync(
+        OrderResponse order,
+        string correlationId,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await broker.PublishOrderCreatedAsync(
+                order.Id,order.Product,order.Quantity,order.CreatedAt,correlationId,cancellationToken);
+            return true;
+        }
+        catch(OperationCanceledException) when(cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch(Exception ex)
+        {
+            logger.LogError(ex,
+                "Could not publish OrderCreated for order {OrderId}, correlation {CorrelationId}",
+                order.Id,correlationId);
+            return false;
+        }
     }
 
     private bool IsNotModified(string etag,DateTimeOffset lastModified)
