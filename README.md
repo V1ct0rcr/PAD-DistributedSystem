@@ -20,7 +20,7 @@ OrderConsumer  NotificationConsumer
  PostgreSQL
 ```
 
-`CustomBroker` este implementat in proiect, nu delegat catre RabbitMQ. Fluxul normal este `Client -> API Gateway -> OrderService -> PostgreSQL -> CustomBroker -> doi consumatori`. Endpoint-ul `IntegrationService /publish` ramane doar ca scenariu didactic direct pentru LL1. Brokerul foloseste:
+`CustomBroker` este implementat in proiect, nu delegat catre RabbitMQ. Fluxul normal este `Client -> API Gateway -> DataWarehouse (implementat de OrderService) -> PostgreSQL -> CustomBroker -> doi consumatori`. Endpoint-ul `IntegrationService /publish` ramane doar ca scenariu didactic direct pentru LL1. Brokerul foloseste:
 - TCP si protocol JSON-lines v1;
 - `PUBLISH`, `PUBACK`, `SUBSCRIBE`, `SUBACK`, `MESSAGE`, `ACK`, `NACK`;
 - rutare pe topicul `orders.created`;
@@ -37,7 +37,7 @@ Consumatorii deduplica dupa `messageId`. Scenariul `orderId=9002` produce intent
 
 ## LL2 - HTTP, gRPC si socket TCP
 
-`OrderService` expune doua interfete interne:
+`OrderService` este implementarea aplicatiei backend; in deployment, cele doua instante au rol explicit de noduri Data Warehouse (`DW1` si `DW2`). Fiecare instanta expune doua interfete interne:
 - REST HTTP pe portul 8080;
 - gRPC pe HTTP/2, portul 8081.
 
@@ -73,7 +73,13 @@ Caderea serviciului TCP nu face `IntegrationService /ready` unhealthy, deoarece 
 
 ## LL3 - Reverse proxy si rezilienta
 
-API Gateway este singurul punct HTTP expus pentru OrderService.
+API Gateway este singurul punct HTTP expus pentru nodurile Data Warehouse.
+
+Pentru LL3, proiectul `OrderService` este reutilizat ca implementare a nodului informativ DW cerut de tema. In Docker exista doua instante distincte:
+- `data-warehouse-1` = `DW1`;
+- `data-warehouse-2` = `DW2`.
+
+Ambele noduri servesc datele despre comenzi prin HTTP, folosesc aceeasi baza PostgreSQL si se identifica prin headerele `X-Node-Role: DataWarehouse` si `X-Node-Name: DW1/DW2`.
 
 Include:
 - Round-Robin real pentru cereri fara `X-Client-Id`;
@@ -97,7 +103,7 @@ Include:
 
 Un HTTP 500 determinist nu este tratat automat ca defect de nod. 408/502/503/504 sunt tratate ca erori tranzitorii.
 
-Replicile OrderService si PostgreSQL nu publica porturi pe host, deci accesul normal nu poate ocoli Gateway-ul.
+Nodurile Data Warehouse si PostgreSQL nu publica porturi pe host, deci accesul normal nu poate ocoli Gateway-ul.
 
 ## LL4 - infrastructura
 
@@ -121,7 +127,7 @@ docker compose down -v
 - ExternalSocketService: TCP `localhost:9000`
 - CustomBroker: TCP `localhost:9100`
 
-PostgreSQL si cele doua instante OrderService sunt accesibile numai in reteaua Docker.
+PostgreSQL si cele doua noduri Data Warehouse sunt accesibile numai in reteaua Docker.
 
 ## Health si readiness
 
@@ -132,7 +138,7 @@ GET http://localhost:7000/health
 GET http://localhost:7000/ready
 ```
 
-OrderService verifica PostgreSQL pentru readiness. Gateway verifica disponibilitatea backend-urilor. IntegrationService verifica brokerul propriu, nu serviciul TCP optional.
+Fiecare nod Data Warehouse (implementat de OrderService) verifica PostgreSQL pentru readiness. Gateway verifica disponibilitatea backend-urilor. IntegrationService verifica brokerul propriu, nu serviciul TCP optional.
 
 ## Teste
 
