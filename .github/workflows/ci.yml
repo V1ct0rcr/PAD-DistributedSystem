@@ -16,3 +16,48 @@ jobs:
           POSTGRES_DB: pad
           POSTGRES_USER: paduser
           POSTGRES_PASSWORD: ci-secret
+
+
+  full-system:
+    runs-on: ubuntu-latest
+    env:
+      POSTGRES_DB: pad
+      POSTGRES_USER: paduser
+      POSTGRES_PASSWORD: ci-secret
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '8.0.x' }
+      - name: Start distributed system
+        run: docker compose up -d --build
+      - name: Wait for readiness
+        shell: pwsh
+        run: |
+          $uris=@('http://localhost:8080/ready','http://localhost:7000/ready')
+          foreach($uri in $uris){
+            $ok=$false
+            for($i=0;$i -lt 50;$i++){
+              try{
+                $r=Invoke-WebRequest -UseBasicParsing -Uri $uri -TimeoutSec 2
+                if($r.StatusCode -eq 200){$ok=$true;break}
+              }catch{}
+              Start-Sleep -Seconds 2
+            }
+            if(-not $ok){throw "$uri did not become ready"}
+          }
+      - name: Integration scripts
+        shell: pwsh
+        run: ./tests/integration/run.ps1
+      - name: xUnit system tests
+        run: dotnet test tests/system/SystemTests/SystemTests.csproj --configuration Release
+      - name: Failure and recovery scripts
+        shell: pwsh
+        run: ./tests/failure/run.ps1
+      - name: Diagnostic state
+        if: always()
+        run: |
+          docker compose ps
+          docker compose logs --tail=250
+      - name: Stop system
+        if: always()
+        run: docker compose down -v
