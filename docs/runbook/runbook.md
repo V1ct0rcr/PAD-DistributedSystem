@@ -16,7 +16,7 @@ http://localhost:7000/health
 http://localhost:7000/ready
 ```
 
-OrderService si PostgreSQL sunt interne retelei Docker si nu au porturi publicate pe host.
+DW1 si DW2 sunt cele doua noduri Data Warehouse, implementate de proiectul OrderService. Ele si PostgreSQL sunt interne retelei Docker si nu au porturi publicate pe host.
 
 ## Verificare automata
 
@@ -57,6 +57,10 @@ Raspuns asteptat:
 ```text
 ORDER_STATUS|9301|FOUND|demo-socket-123
 ```
+
+## LL3 Data Warehouse
+
+Gateway-ul distribuie cererile catre `data-warehouse-1` (DW1) si `data-warehouse-2` (DW2). Ambele folosesc aceeasi baza PostgreSQL. Raspunsurile backend includ `X-Node-Role: DataWarehouse` si `X-Node-Name: DW1` sau `DW2`.
 
 ## LL3 ETag
 
