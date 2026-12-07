@@ -26,9 +26,11 @@ services:
       - brokerdata:/data
     ports: ["9100:9100"]
 
-  order-service-1:
+  data-warehouse-1:
     build: { context: ., dockerfile: deployment/OrderService.Dockerfile }
     environment:
+      NODE_ROLE: DataWarehouse
+      NODE_NAME: DW1
       POSTGRES_CONNECTION: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
       BROKER_HOST: custom-broker
       BROKER_PORT: 9100
@@ -37,9 +39,11 @@ services:
       custom-broker: { condition: service_started }
     healthcheck: { test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health || exit 1"], interval: 10s, timeout: 3s, retries: 10 }
 
-  order-service-2:
+  data-warehouse-2:
     build: { context: ., dockerfile: deployment/OrderService.Dockerfile }
     environment:
+      NODE_ROLE: DataWarehouse
+      NODE_NAME: DW2
       POSTGRES_CONNECTION: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
       BROKER_HOST: custom-broker
       BROKER_PORT: 9100
@@ -52,13 +56,13 @@ services:
     build: { context: ., dockerfile: deployment/ApiGateway.Dockerfile }
     environment:
       ASPNETCORE_URLS: http://+:8080
-      BACKENDS: http://order-service-1:8080,http://order-service-2:8080
+      BACKENDS: http://data-warehouse-1:8080,http://data-warehouse-2:8080
       PROXY_DEADLINE_MS: 2000
       PROXY_ATTEMPT_TIMEOUT_MS: 750
       PROXY_RETRIES_PER_BACKEND: 2
     depends_on:
-      order-service-1: { condition: service_healthy }
-      order-service-2: { condition: service_healthy }
+      data-warehouse-1: { condition: service_healthy }
+      data-warehouse-2: { condition: service_healthy }
     ports: ["8080:8080"]
 
   external-socket-service:
@@ -77,7 +81,7 @@ services:
     environment:
       ASPNETCORE_URLS: http://+:8080
       ORDER_API_URL: http://api:8080
-      ORDER_GRPC_URL: http://order-service-1:8081
+      ORDER_GRPC_URL: http://data-warehouse-1:8081
       REMOTE_HTTP_RETRIES: 3
       BROKER_HOST: custom-broker
       BROKER_PORT: 9100
@@ -86,7 +90,7 @@ services:
     depends_on:
       custom-broker: { condition: service_started }
       api: { condition: service_started }
-      order-service-1: { condition: service_healthy }
+      data-warehouse-1: { condition: service_healthy }
     ports: ["7000:8080"]
 
   order-consumer:
