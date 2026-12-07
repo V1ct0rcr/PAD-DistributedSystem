@@ -3,8 +3,8 @@
 ```mermaid
 flowchart LR
     Client --> Gateway[API Gateway :8080]
-    Gateway --> OS1[OrderService 1 HTTP :8080 / gRPC :8081]
-    Gateway --> OS2[OrderService 2 HTTP :8080 / gRPC :8081]
+    Gateway --> OS1[DW1 - DataWarehouse HTTP :8080 / gRPC :8081]
+    Gateway --> OS2[DW2 - DataWarehouse HTTP :8080 / gRPC :8081]
     OS1 --> PG[(PostgreSQL :5432 internal)]
     OS2 --> PG
     OS1 -->|OrderCreated| Broker[CustomBroker]
@@ -24,4 +24,4 @@ flowchart LR
     CI[GitHub Actions] --> Tests[Build + unit + contract + system + failure tests]
 ```
 
-Pe host sunt expuse Gateway 8080, IntegrationService 7000, ExternalSocketService 9000 si CustomBroker 9100. OrderService si PostgreSQL raman interne retelei Docker.
+Pe host sunt expuse Gateway 8080, IntegrationService 7000, ExternalSocketService 9000 si CustomBroker 9100. DW1 si DW2 (instante ale proiectului OrderService) si PostgreSQL raman interne retelei Docker.
