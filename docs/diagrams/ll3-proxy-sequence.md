@@ -4,8 +4,8 @@
 sequenceDiagram
     participant C as Client
     participant G as API Gateway
-    participant B1 as OrderService 1
-    participant B2 as OrderService 2
+    participant B1 as DW1 - DataWarehouse
+    participant B2 as DW2 - DataWarehouse
     C->>G: GET /api/v1/orders + correlationId
     G->>G: cache lookup
     alt cache HIT
