@@ -29,6 +29,9 @@ builder.Services.AddHealthChecks()
 
 var app=builder.Build();
 
+var nodeRole=Environment.GetEnvironmentVariable("NODE_ROLE") ?? "OrderService";
+var nodeName=Environment.GetEnvironmentVariable("NODE_NAME") ?? Environment.MachineName;
+
 app.Use(async (context,next)=>
 {
     var correlationId=context.Request.Headers["X-Correlation-Id"].FirstOrDefault();
@@ -37,11 +40,15 @@ app.Use(async (context,next)=>
 
     context.Request.Headers["X-Correlation-Id"]=correlationId;
     context.Response.Headers["X-Correlation-Id"]=correlationId;
+    context.Response.Headers["X-Node-Role"]=nodeRole;
+    context.Response.Headers["X-Node-Name"]=nodeName;
 
     using var scope=app.Logger.BeginScope(new Dictionary<string,object>
     {
         ["CorrelationId"]=correlationId,
-        ["Component"]="OrderService"
+        ["Component"]="OrderService",
+        ["NodeRole"]=nodeRole,
+        ["NodeName"]=nodeName
     });
     await next();
 });
